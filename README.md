@@ -6,6 +6,11 @@
 src/
   Bookings.Domain/
     Common/
+    Bookings/
+      Events/
+      Rules/
+      Specifications/
+      States/
   Bookings.Application/
   Bookings.Infrastructure/
   Bookings.Api/
@@ -37,7 +42,7 @@ docker-compose.yml
 `Domain/Common` incluye `Entity<TId>`, `AggregateRoot<TId>`, `IAggregateRoot`,
 `ValueObject`, `IDomainEvent`, `DomainEvent`, `IBusinessRule` y `DomainException`.
 `Entity.CheckRule` comprueba la regla y lanza `DomainException` si se incumple.
-El dominio no depende de paquetes externos.
+
 
 ## Tecnologías
 
@@ -75,6 +80,12 @@ Worker:
 
 ```bash
 dotnet run --project src/Bookings.Notifications.Worker
+```
+
+Tests del dominio:
+
+```bash
+dotnet test tests/Bookings.Domain.Tests/Bookings.Domain.Tests.csproj
 ```
 
 ## Lanzar el frontend
