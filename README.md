@@ -13,6 +13,11 @@ src/
       States/
   Bookings.Application/
     Abstractions/
+    Behaviors/
+    Bookings/
+      Commands/
+      Queries/
+      Models/
     DomainEvents/
   Bookings.Infrastructure/
     Persistence/
@@ -57,7 +62,7 @@ docker-compose.yml
 | Área | Stack |
 | --- | --- |
 | Backend | .NET 8, C# 12, ASP.NET Core Web API |
-| Aplicación | MediatR, FluentValidation |
+| Aplicación | CQRS con MediatR, FluentValidation y logging con correlación |
 | Persistencia | PostgreSQL 16, EF Core y Npgsql |
 | Mensajería | RabbitMQ.Client |
 | Documentación API | Swagger / OpenAPI |
@@ -98,10 +103,11 @@ Worker:
 dotnet run --project src/Bookings.Notifications.Worker
 ```
 
-Tests del dominio:
+Tests del dominio y Application:
 
 ```bash
 dotnet test tests/Bookings.Domain.Tests/Bookings.Domain.Tests.csproj
+dotnet test tests/Bookings.Application.Tests/Bookings.Application.Tests.csproj
 ```
 
 Test de Integración:
