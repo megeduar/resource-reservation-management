@@ -1,16 +1,17 @@
+using Bookings.Contracts;
 using RabbitMQ.Client;
 
 namespace Bookings.Infrastructure.Messaging.RabbitMq;
 
 public static class RabbitMqTopology
 {
-    public const string Exchange = "bookings.events";
-    public const string NotificationsQueue = "bookings.notifications";
-    public const string DeadLetterExchange = "bookings.events.dlx";
-    public const string DeadLetterQueue = "bookings.notifications.dlq";
-    public const string DeadLetterRoutingKey = "bookings.notifications.failed";
-    public const string ConfirmedRoutingKey = "booking.confirmed.v1";
-    public const string CancelledRoutingKey = "booking.cancelled.v1";
+    public const string Exchange = BookingMessaging.Exchange;
+    public const string NotificationsQueue = BookingMessaging.NotificationsQueue;
+    public const string DeadLetterExchange = BookingMessaging.DeadLetterExchange;
+    public const string DeadLetterQueue = BookingMessaging.DeadLetterQueue;
+    public const string DeadLetterRoutingKey = BookingMessaging.DeadLetterRoutingKey;
+    public const string ConfirmedRoutingKey = BookingMessaging.ConfirmedRoutingKey;
+    public const string CancelledRoutingKey = BookingMessaging.CancelledRoutingKey;
 
     public static async Task DeclareAsync(IChannel channel, CancellationToken cancellationToken = default)
     {

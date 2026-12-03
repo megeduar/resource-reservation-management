@@ -34,6 +34,9 @@ src/
     Serialization/
   Bookings.Contracts/
   Bookings.Notifications.Worker/
+    Messaging/
+    Persistence/
+      Migrations/
 web/
   src/
     app/
@@ -44,6 +47,7 @@ tests/
   Bookings.Application.Tests/
   Bookings.Api.IntegrationTests/
   Bookings.Infrastructure.IntegrationTests/
+  Bookings.Notifications.Worker.IntegrationTests/
 docker-compose.yml
 ```
 
@@ -124,6 +128,16 @@ Worker:
 dotnet run --project src/Bookings.Notifications.Worker
 ```
 
+Aplica sus migraciones al arrancar. Guarda las notificaciones en
+`notifications.notifications` y deduplica por `EventId`. Configurado 3 intentos
+(con esperas de 1 y 2 segundos); rechazo de mensaje hacia la DLQ.
+Configuración: `ConnectionStrings:Notifications` y `RabbitMq` en su `appsettings.json`.
+
+Topología: `bookings.events` (topic) → `bookings.notifications`, bindings
+`booking.confirmed.v1` y `booking.cancelled.v1`. Rechazos pasan por
+`bookings.events.dlx` (direct), key `bookings.notifications.failed`,
+to `bookings.notifications.dlq`.
+
 Tests del dominio y Application:
 
 ```bash
@@ -138,6 +152,7 @@ export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 dotnet test tests/Bookings.Infrastructure.IntegrationTests/Bookings.Infrastructure.IntegrationTests.csproj
 dotnet test tests/Bookings.Api.IntegrationTests/Bookings.Api.IntegrationTests.csproj
+dotnet test tests/Bookings.Notifications.Worker.IntegrationTests/Bookings.Notifications.Worker.IntegrationTests.csproj
 ```
 
 ## Lanzar el frontend

@@ -1,11 +1,10 @@
-var builder = Host.CreateApplicationBuilder(args);
+using Bookings.Notifications.Worker;
 
-builder.Logging.AddJsonConsole();
+var builder = Host.CreateApplicationBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
+builder.Services.AddNotifications(builder.Configuration);
 
 using var host = builder.Build();
-
-host.Services.GetRequiredService<ILoggerFactory>()
-    .CreateLogger("Bookings.Notifications.Worker")
-    .LogInformation("Notifications host started. RabbitMQ consumers are not configured yet.");
-
+await host.Services.MigrateNotificationsDatabaseAsync();
 await host.RunAsync();
