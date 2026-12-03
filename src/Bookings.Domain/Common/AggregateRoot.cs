@@ -5,6 +5,11 @@ public abstract class AggregateRoot<TId> : Entity<TId>, IAggregateRoot
 {
     private readonly List<IDomainEvent> _domainEvents = [];
 
+    protected AggregateRoot()
+    {
+        DomainEvents = _domainEvents.AsReadOnly();
+    }
+
     protected AggregateRoot(TId id) : base(id)
     {
         DomainEvents = _domainEvents.AsReadOnly();

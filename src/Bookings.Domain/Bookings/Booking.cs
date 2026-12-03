@@ -7,6 +7,13 @@ namespace Bookings.Domain.Bookings;
 
 public sealed class Booking : AggregateRoot<BookingId>
 {
+    private Booking()
+    {
+        ResourceId = null!;
+        Customer = null!;
+        Range = null!;
+    }
+
     private Booking(
         BookingId id,
         ResourceId resourceId,
@@ -57,7 +64,6 @@ public sealed class Booking : AggregateRoot<BookingId>
         return booking;
     }
 
-    // The application obtains this fact through ConfirmedOverlappingBookingSpec inside the command transaction.
     public void Confirm(bool hasConfirmedOverlap, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);

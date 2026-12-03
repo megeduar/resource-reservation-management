@@ -3,6 +3,8 @@ namespace Bookings.Domain.Common;
 public abstract class Entity<TId> : IEquatable<Entity<TId>>
     where TId : notnull
 {
+    protected Entity() { }
+
     protected Entity(TId id)
     {
         if (EqualityComparer<TId>.Default.Equals(id, default!))
@@ -13,7 +15,7 @@ public abstract class Entity<TId> : IEquatable<Entity<TId>>
         Id = id;
     }
 
-    public TId Id { get; private set; }
+    public TId Id { get; private set; } = default!;
 
     protected static void CheckRule(IBusinessRule rule)
     {

@@ -12,7 +12,14 @@ src/
       Specifications/
       States/
   Bookings.Application/
+    Abstractions/
+    DomainEvents/
   Bookings.Infrastructure/
+    Persistence/
+      Migrations/
+    Messaging/
+      Outbox/
+      RabbitMq/
   Bookings.Api/
   Bookings.Contracts/
   Bookings.Notifications.Worker/
@@ -25,6 +32,7 @@ tests/
   Bookings.Domain.Tests/
   Bookings.Application.Tests/
   Bookings.Api.IntegrationTests/
+  Bookings.Infrastructure.IntegrationTests/
 docker-compose.yml
 ```
 
@@ -53,7 +61,7 @@ docker-compose.yml
 | Persistencia | PostgreSQL 16, EF Core y Npgsql |
 | Mensajería | RabbitMQ.Client |
 | Documentación API | Swagger / OpenAPI |
-| Tests backend | xUnit, WebApplicationFactory |
+| Tests backend | xUnit, WebApplicationFactory, Testcontainers |
 | Frontend | React 18, TypeScript estricto, Vite, Tailwind CSS |
 | Navegación y datos | React Router, TanStack Query |
 | Formularios | React Hook Form, Zod |
@@ -61,20 +69,28 @@ docker-compose.yml
 
 ## Lanzar el backend
 
-Requisitos: SDK de .NET 8 y Docker Compose. Desde la raíz:
+Requisitos: SDK de .NET 8, Docker Compose y Colima en macOS. Desde la raíz:
 
 ```bash
-docker compose up -d postgres
+colima start
+docker compose up -d --wait
 dotnet restore Bookings.sln
 dotnet run --project src/Bookings.Api --launch-profile http
 ```
 
 - Swagger: http://localhost:5080/swagger
-- Health: http://localhost:5080/health
+- Health (PostgreSQL y RabbitMQ): http://localhost:5080/health
+- RabbitMQ Management: http://localhost:15672 (guest / guest)
 
-PostgreSQL: `localhost:5432`, base `bookings` y usuario/contraseña local
-`bookings`. Las conexiones están preparadas en los `appsettings.json`;
-el DbContext y las migraciones se añadirán con la persistencia.
+PostgreSQL: `localhost:5433`, base `bookings` y usuario/contraseña local `bookings`.
+La API aplica las migraciones automáticamente en Development.
+
+Aplicar migraciones manualmente:
+
+```bash
+dotnet tool restore
+dotnet ef database update --project src/Bookings.Infrastructure
+```
 
 Worker:
 
@@ -86,6 +102,14 @@ Tests del dominio:
 
 ```bash
 dotnet test tests/Bookings.Domain.Tests/Bookings.Domain.Tests.csproj
+```
+
+Test de Integración:
+
+```bash
+export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+dotnet test tests/Bookings.Infrastructure.IntegrationTests/Bookings.Infrastructure.IntegrationTests.csproj
 ```
 
 ## Lanzar el frontend

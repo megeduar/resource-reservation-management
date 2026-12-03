@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bookings.Application.Tests"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bookings.Api.IntegrationTests", "tests\Bookings.Api.IntegrationTests\Bookings.Api.IntegrationTests.csproj", "{CE146D00-8D77-4842-A34C-199FECA8F358}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bookings.Infrastructure.IntegrationTests", "tests\Bookings.Infrastructure.IntegrationTests\Bookings.Infrastructure.IntegrationTests.csproj", "{5A171C93-2BBC-46BA-99CA-35BEC2C762CF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -70,6 +72,10 @@ Global
 		{CE146D00-8D77-4842-A34C-199FECA8F358}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{CE146D00-8D77-4842-A34C-199FECA8F358}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{CE146D00-8D77-4842-A34C-199FECA8F358}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5A171C93-2BBC-46BA-99CA-35BEC2C762CF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5A171C93-2BBC-46BA-99CA-35BEC2C762CF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5A171C93-2BBC-46BA-99CA-35BEC2C762CF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5A171C93-2BBC-46BA-99CA-35BEC2C762CF}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{B87EEE64-1775-4FDC-8830-E0304FB4022C} = {51DB52A7-A10D-40C0-9DC4-E8FE791F44B6}
@@ -81,5 +87,6 @@ Global
 		{3D880D7B-206C-4262-B667-B513732DB6CC} = {CE11F94B-358D-4324-A180-D200B8B97323}
 		{3AC8D1B8-E82A-4CE3-886C-16649CC52742} = {CE11F94B-358D-4324-A180-D200B8B97323}
 		{CE146D00-8D77-4842-A34C-199FECA8F358} = {CE11F94B-358D-4324-A180-D200B8B97323}
+		{5A171C93-2BBC-46BA-99CA-35BEC2C762CF} = {CE11F94B-358D-4324-A180-D200B8B97323}
 	EndGlobalSection
 EndGlobal
