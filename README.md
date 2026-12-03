@@ -26,6 +26,12 @@ src/
       Outbox/
       RabbitMq/
   Bookings.Api/
+    Contracts/
+    Endpoints/
+    Errors/
+    Extensions/
+    HealthChecks/
+    Serialization/
   Bookings.Contracts/
   Bookings.Notifications.Worker/
 web/
@@ -62,7 +68,7 @@ docker-compose.yml
 | Área | Stack |
 | --- | --- |
 | Backend | .NET 8, C# 12, ASP.NET Core Web API |
-| Aplicación | CQRS con MediatR, FluentValidation y logging con correlación |
+| Aplicación | CQRS, FluentValidation, Logging con correlación |
 | Persistencia | PostgreSQL 16, EF Core y Npgsql |
 | Mensajería | RabbitMQ.Client |
 | Documentación API | Swagger / OpenAPI |
@@ -86,6 +92,21 @@ dotnet run --project src/Bookings.Api --launch-profile http
 - Swagger: http://localhost:5080/swagger
 - Health (PostgreSQL y RabbitMQ): http://localhost:5080/health
 - RabbitMQ Management: http://localhost:15672 (guest / guest)
+
+| Método | Endpoint | Respuesta |
+| --- | --- | --- |
+| POST | `/api/bookings` | 201 y cabecera Location |
+| GET | `/api/bookings` | 200 con items, page, pageSize y totalCount |
+| GET | `/api/bookings/{id}` | 200 o 404 |
+| POST | `/api/bookings/{id}/confirm` | 200, 404, 409 o 422 |
+| POST | `/api/bookings/{id}/cancel` | 200, 404, 409 o 422 |
+
+Listado: `resourceId`, `from`, `to`, `page`, `pageSize` y `sort`.
+Orden: `start`, `-start`, `end`, `-end`, `createdAt`, `-createdAt`.
+Las fechas requieren ISO 8601 con offset, por ejemplo `2030-01-15T10:00:00+02:00`.
+Los errores usan ProblemDetails con `code` y, en validación, `errors` por campo.
+`X-Correlation-Id` se propaga en petición, respuesta y eventos.
+CORS se configura mediante `Cors:AllowedOrigins`.
 
 PostgreSQL: `localhost:5433`, base `bookings` y usuario/contraseña local `bookings`.
 La API aplica las migraciones automáticamente en Development.
@@ -116,6 +137,7 @@ Test de Integración:
 export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 dotnet test tests/Bookings.Infrastructure.IntegrationTests/Bookings.Infrastructure.IntegrationTests.csproj
+dotnet test tests/Bookings.Api.IntegrationTests/Bookings.Api.IntegrationTests.csproj
 ```
 
 ## Lanzar el frontend

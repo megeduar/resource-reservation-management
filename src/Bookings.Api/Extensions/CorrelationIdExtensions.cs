@@ -13,7 +13,11 @@ public static class CorrelationIdExtensions
             var correlation = context.RequestServices.GetRequiredService<ICorrelationContext>();
             var supplied = context.Request.Headers[headerName].FirstOrDefault();
             correlation.CorrelationId = string.IsNullOrWhiteSpace(supplied) ? context.TraceIdentifier : supplied;
-            context.Response.Headers[headerName] = correlation.CorrelationId;
+            context.Response.OnStarting(() =>
+            {
+                context.Response.Headers[headerName] = correlation.CorrelationId;
+                return Task.CompletedTask;
+            });
 
             using (app.Logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlation.CorrelationId }))
             {
