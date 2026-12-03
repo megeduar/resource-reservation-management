@@ -19,6 +19,7 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException("ConnectionStrings:Bookings is required.");
         services.AddDbContext<BookingsDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IBookingRepository, BookingRepository>();
+        services.AddScoped<IBookingReadService, BookingReadService>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IBookingIntegrationEventOutbox, BookingIntegrationEventOutbox>();
         services.TryAddSingleton(TimeProvider.System);
