@@ -17,7 +17,18 @@ internal sealed class BookingReadService(BookingsDbContext context) : IBookingRe
     {
         var query = context.Bookings.AsNoTracking();
         if (criteria.ResourceId is not null)
-            query = query.Where(booking => booking.ResourceId == criteria.ResourceId);
+        {
+            var term = criteria.ResourceId.Value.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
+            var pattern = $"%{term}%";
+
+            query = context.Bookings.FromSqlInterpolated($"""
+                SELECT b.*, b.xmin,
+                    b.start AS "Range_Start", b."end" AS "Range_End",
+                    b.customer_name AS "Customer_Name", b.customer_email AS "Customer_Email"
+                FROM booking.bookings AS b
+                WHERE b.resource_id ILIKE {pattern} ESCAPE '!'
+                """).AsNoTracking();
+        }
         if (criteria.From.HasValue)
             query = query.Where(booking => booking.Range.End > criteria.From.Value);
         if (criteria.To.HasValue)

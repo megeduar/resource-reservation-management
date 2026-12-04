@@ -19,7 +19,7 @@ public static class BookingEndpoints
         group.MapPost("", CreateAsync).WithSummary("Create a Pending booking")
             .Produces<BookingDto>(StatusCodes.Status201Created).ProducesValidationProblem();
         group.MapGet("", GetAsync).WithSummary("List bookings")
-            .WithDescription("Filters use intersecting ranges. Sort: start, -start, end, -end, createdAt, -createdAt. Default page=1, pageSize=20; maximum pageSize=100.")
+            .WithDescription("Resource matches text anywhere, ignoring case. Date filters use intersecting ranges. Sort: start, -start, end, -end, createdAt, -createdAt. Default page=1, pageSize=20; maximum pageSize=100.")
             .Produces<PagedResult<BookingDto>>().ProducesValidationProblem();
         group.MapGet("/{id:guid}", GetByIdAsync).WithName(DetailRoute).WithSummary("Get booking details")
             .Produces<BookingDto>().ProducesProblem(StatusCodes.Status404NotFound).ProducesValidationProblem();

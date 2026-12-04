@@ -95,6 +95,53 @@ public sealed class BookingApiTests(ApiFixture fixture) : IAsyncLifetime
             HttpStatusCode.NotFound, "booking.not_found");
     }
 
+
+    [Fact]
+    public async Task List_resource_filter_matches_substrings_ignoring_case_before_counting_and_paging()
+    {
+        using var client = fixture.CreateClient();
+        var request = Request();
+        var first = await CreateAsync(client, request with { ResourceId = "Gran Sala Norte" });
+        var second = await CreateAsync(client, request with
+        {
+            ResourceId = "SALA sur", Start = request.Start.AddHours(1), End = request.End.AddHours(1)
+        });
+        var third = await CreateAsync(client, request with
+        {
+            ResourceId = "Antesala", Start = request.Start.AddHours(2), End = request.End.AddHours(2)
+        });
+        await CreateAsync(client, request with { ResourceId = "Oficina" });
+        var term = Uri.EscapeDataString("  saLa  ");
+        var firstPage = (await client.GetFromJsonAsync<PagedResult<BookingDto>>(
+            $"/api/bookings?resourceId={term}&page=1&pageSize=2&sort=start"))!;
+        var secondPage = (await client.GetFromJsonAsync<PagedResult<BookingDto>>(
+            $"/api/bookings?resourceId={term}&page=2&pageSize=2&sort=start"))!;
+
+        Assert.Equal(3, firstPage.TotalCount);
+        Assert.Equal(3, secondPage.TotalCount);
+        Assert.Equal(new[] { first.Id, second.Id }, firstPage.Items.Select(booking => booking.Id));
+        Assert.Equal(third.Id, Assert.Single(secondPage.Items).Id);
+    }
+
+    [Fact]
+    public async Task List_resource_filter_treats_pattern_characters_as_literal_text()
+    {
+        using var client = fixture.CreateClient();
+        var request = Request();
+        var resources = new[] { "Sala 100%", "Sala_A", "Sala!Norte", @"Sala\Oeste" };
+        foreach (var resource in resources)
+            await CreateAsync(client, request with { ResourceId = resource });
+        await CreateAsync(client, request with { ResourceId = "Sala sin símbolos" });
+
+        foreach (var (term, resource) in new[] { ("%", resources[0]), ("_", resources[1]), ("!", resources[2]), (@"\", resources[3]) })
+        {
+            var page = (await client.GetFromJsonAsync<PagedResult<BookingDto>>(
+                $"/api/bookings?resourceId={Uri.EscapeDataString(term)}"))!;
+            Assert.Equal(1, page.TotalCount);
+            Assert.Equal(resource, Assert.Single(page.Items).ResourceId);
+        }
+    }
+
     [Fact]
     public async Task Invalid_input_returns_problem_details_with_errors_by_json_field()
     {

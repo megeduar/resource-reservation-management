@@ -40,6 +40,10 @@ src/
 web/
   src/
     app/
+    components/
+    features/bookings/
+      components/
+    lib/
     pages/
     test/
 tests/
@@ -106,6 +110,7 @@ dotnet run --project src/Bookings.Api --launch-profile http
 | POST | `/api/bookings/{id}/cancel` | 200, 404, 409 o 422 |
 
 Listado: `resourceId`, `from`, `to`, `page`, `pageSize` y `sort`.
+El recurso se busca por coincidencia parcial, sin distinguir mayúsculas y minúsculas.
 Orden: `start`, `-start`, `end`, `-end`, `createdAt`, `-createdAt`.
 Las fechas requieren ISO 8601 con offset, por ejemplo `2030-01-15T10:00:00+02:00`.
 Los errores usan ProblemDetails con `code` y, en validación, `errors` por campo.
@@ -157,7 +162,7 @@ dotnet test tests/Bookings.Notifications.Worker.IntegrationTests/Bookings.Notifi
 
 ## Lanzar el frontend
 
-Requisito: Node 24:
+Requisito: Node 24 (`web/.nvmrc`). Con nvm, ejecuta `nvm use` dentro de `web/`:
 
 ```bash
 cd web
@@ -169,3 +174,17 @@ Frontend: http://localhost:5173
 
 URL de API configurable mediante `VITE_API_BASE_URL` en `web/.env.local`
 (ver `web/.env.example`).
+
+Rutas: `/bookings`, `/bookings/new` y `/bookings/:id`.
+Filtros, orden y paginación se conservan en la URL.
+
+`features/bookings` agrupa tipos, cliente, hooks y componentes de reservas.
+`lib` centraliza HTTP, ProblemDetails y fechas; `components` contiene las piezas
+reutilizables. TanStack Query gestiona la caché; React Hook Form y Zod validan el alta.
+
+Tests y build del frontend (dentro de `web/`):
+
+```bash
+npm test
+npm run build
+```

@@ -126,7 +126,6 @@ public sealed class NotificationConsumerTests(NotificationsFixture fixture) : IA
         finally
         {
             await fixture.StartRabbitAsync();
-            // Restarting a container may change its random host port.
             api.Services.GetRequiredService<IOptions<RabbitMqOptions>>().Value.ConnectionString = fixture.RabbitConnectionString;
             worker.Services.GetRequiredService<IOptions<NotificationConsumerOptions>>().Value.ConnectionString = fixture.RabbitConnectionString;
         }
