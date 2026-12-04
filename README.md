@@ -4,165 +4,57 @@
 
 ```text
 src/
-  Bookings.Domain/
-    Common/
-    Bookings/
-      Events/
-      Rules/
-      Specifications/
-      States/
+  Bookings.Domain/                 Agregado, Value Objects, State y Specification
   Bookings.Application/
-    Abstractions/
-    Behaviors/
-    Bookings/
-      Commands/
-      Queries/
-      Models/
-    DomainEvents/
   Bookings.Infrastructure/
-    Persistence/
-      Migrations/
-    Messaging/
-      Outbox/
-      RabbitMq/
   Bookings.Api/
-    Contracts/
-    Endpoints/
-    Errors/
-    Extensions/
-    HealthChecks/
-    Serialization/
   Bookings.Contracts/
   Bookings.Notifications.Worker/
-    Messaging/
-    Persistence/
-      Migrations/
-web/
-  src/
-    app/
-    components/
-    features/bookings/
-      components/
-    lib/
-    pages/
-    test/
+web/src/
+  app/ components/ features/bookings/ lib/ pages/ test/
 tests/
-  Bookings.Domain.Tests/
-  Bookings.Application.Tests/
-  Bookings.Api.IntegrationTests/
-  Bookings.Infrastructure.IntegrationTests/
-  Bookings.Notifications.Worker.IntegrationTests/
+scripts/seed.mjs
 docker-compose.yml
+NuGet.Config
 ```
 
-### Relaciones del backend
-
-| Proyecto | Referencias |
-| --- | --- |
-| Domain | Ninguna |
-| Application | Domain |
-| Infrastructure | Application, Contracts |
-| Api | Application, Infrastructure |
-| Contracts | Ninguna |
-| Notifications.Worker | Contracts |
-
-`Domain/Common` incluye `Entity<TId>`, `AggregateRoot<TId>`, `IAggregateRoot`,
-`ValueObject`, `IDomainEvent`, `DomainEvent`, `IBusinessRule` y `DomainException`.
-`Entity.CheckRule` comprueba la regla y lanza `DomainException` si se incumple.
-
+`features/bookings` agrupa el negocio, `components` la UI compartida y `lib`
+el cliente HTTP, los errores y las fechas.
 
 ## Tecnologías
 
 | Área | Stack |
 | --- | --- |
-| Backend | .NET 8, C# 12, ASP.NET Core Web API |
-| Aplicación | CQRS, FluentValidation, Logging con correlación |
-| Persistencia | PostgreSQL 16, EF Core y Npgsql |
-| Mensajería | RabbitMQ.Client |
-| Documentación API | Swagger / OpenAPI |
-| Tests backend | xUnit, WebApplicationFactory, Testcontainers |
-| Frontend | React 18, TypeScript estricto, Vite, Tailwind CSS |
-| Navegación y datos | React Router, TanStack Query |
-| Formularios | React Hook Form, Zod |
-| Tests frontend | Vitest, Testing Library, jsdom |
+| Backend | .NET 8, C# 12, ASP.NET Core, FluentValidation |
+| Aplicación | DDD, CQRS y MediatR 12.4.1 (Apache-2.0) |
+| Persistencia y eventos | PostgreSQL 16, EF Core/Npgsql, RabbitMQ.Client |
+| Frontend | React 18, TypeScript strict, Vite, Tailwind CSS |
+| Navegación, datos y formularios | React Router, TanStack Query, React Hook Form y Zod |
+| Tests | xUnit, WebApplicationFactory, Testcontainers; Vitest y Testing Library |
 
-## Lanzar el backend
+React facilita la composición y el tipado. El servidor es la fuente de verdad:
+las acciones actualizan el cliente cuando la API confirma el cambio.
 
-Requisitos: SDK de .NET 8, Docker Compose y Colima en macOS. Desde la raíz:
+## Arranque
+
+Requisitos: SDK de .NET 8, Node 24.15+ y Docker con Compose v2 arrancado.
+Colima en macOS, ejecutar primero `colima start`.
+
+Comandos desde la raíz, salvo el frontal. **API — terminal 1:**
 
 ```bash
-colima start
 docker compose up -d --wait
 dotnet restore Bookings.sln
 dotnet run --project src/Bookings.Api --launch-profile http
 ```
 
-- Swagger: http://localhost:5080/swagger
-- Health (PostgreSQL y RabbitMQ): http://localhost:5080/health
-- RabbitMQ Management: http://localhost:15672 (guest / guest)
-
-| Método | Endpoint | Respuesta |
-| --- | --- | --- |
-| POST | `/api/bookings` | 201 y cabecera Location |
-| GET | `/api/bookings` | 200 con items, page, pageSize y totalCount |
-| GET | `/api/bookings/{id}` | 200 o 404 |
-| POST | `/api/bookings/{id}/confirm` | 200, 404, 409 o 422 |
-| POST | `/api/bookings/{id}/cancel` | 200, 404, 409 o 422 |
-
-Listado: `resourceId`, `from`, `to`, `page`, `pageSize` y `sort`.
-El recurso se busca por coincidencia parcial, sin distinguir mayúsculas y minúsculas.
-Orden: `start`, `-start`, `end`, `-end`, `createdAt`, `-createdAt`.
-Las fechas requieren ISO 8601 con offset, por ejemplo `2030-01-15T10:00:00+02:00`.
-Los errores usan ProblemDetails con `code` y, en validación, `errors` por campo.
-`X-Correlation-Id` se propaga en petición, respuesta y eventos.
-CORS se configura mediante `Cors:AllowedOrigins`.
-
-PostgreSQL: `localhost:5433`, base `bookings` y usuario/contraseña local `bookings`.
-La API aplica las migraciones automáticamente en Development.
-
-Aplicar migraciones manualmente:
-
-```bash
-dotnet tool restore
-dotnet ef database update --project src/Bookings.Infrastructure
-```
-
-Worker:
+**Worker — terminal 2:**
 
 ```bash
 dotnet run --project src/Bookings.Notifications.Worker
 ```
 
-Aplica sus migraciones al arrancar. Guarda las notificaciones en
-`notifications.notifications` y deduplica por `EventId`. Configurado 3 intentos
-(con esperas de 1 y 2 segundos); rechazo de mensaje hacia la DLQ.
-Configuración: `ConnectionStrings:Notifications` y `RabbitMq` en su `appsettings.json`.
-
-Topología: `bookings.events` (topic) → `bookings.notifications`, bindings
-`booking.confirmed.v1` y `booking.cancelled.v1`. Rechazos pasan por
-`bookings.events.dlx` (direct), key `bookings.notifications.failed`,
-to `bookings.notifications.dlq`.
-
-Tests del dominio y Application:
-
-```bash
-dotnet test tests/Bookings.Domain.Tests/Bookings.Domain.Tests.csproj
-dotnet test tests/Bookings.Application.Tests/Bookings.Application.Tests.csproj
-```
-
-Test de Integración:
-
-```bash
-export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
-export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
-dotnet test tests/Bookings.Infrastructure.IntegrationTests/Bookings.Infrastructure.IntegrationTests.csproj
-dotnet test tests/Bookings.Api.IntegrationTests/Bookings.Api.IntegrationTests.csproj
-dotnet test tests/Bookings.Notifications.Worker.IntegrationTests/Bookings.Notifications.Worker.IntegrationTests.csproj
-```
-
-## Lanzar el frontend
-
-Requisito: Node 24 (`web/.nvmrc`). Con nvm, ejecuta `nvm use` dentro de `web/`:
+**Frontend — terminal 3:**
 
 ```bash
 cd web
@@ -170,21 +62,153 @@ npm ci
 npm run dev
 ```
 
-Frontend: http://localhost:5173
+Con nvm, ejecutar `nvm install` y `nvm use` dentro de `web/` antes de `npm ci`.
+Migraciones en Development, activado por el perfil `http`;
+Worker aplica las suyas en el arranque.
 
-URL de API configurable mediante `VITE_API_BASE_URL` en `web/.env.local`
-(ver `web/.env.example`).
+| Servicio | Dirección |
+| --- | --- |
+| Frontend | http://localhost:5173 |
+| Swagger / health | http://localhost:5080/swagger · http://localhost:5080/health |
+| RabbitMQ Management | http://localhost:15672 · guest / guest |
+| PostgreSQL | `localhost:5433` · base y usuario/contraseña: `bookings` |
 
-Rutas: `/bookings`, `/bookings/new` y `/bookings/:id`.
+### Configuración y API
+
+En los `appsettings.json`: `ConnectionStrings:Bookings` (API),
+`ConnectionStrings:Notifications` (Worker) y `RabbitMq:ConnectionString` (ambos).
+Las variables .NET sustituyen `:` por `__`.
+
+El frontal usa `VITE_API_BASE_URL` en `web/.env.local` (ver `web/.env.example`);
+CORS se configura mediante `Cors:AllowedOrigins` en la API.
+
+| Método | Endpoint | Resultado |
+| --- | --- | --- |
+| POST | `/api/bookings` | 201 y Location |
+| GET | `/api/bookings` | items, page, pageSize y totalCount |
+| GET | `/api/bookings/{id}` | Detalle o 404 |
+| POST | `/api/bookings/{id}/confirm` | 200; 409 por solape; 422 por transición inválida |
+| POST | `/api/bookings/{id}/cancel` | 200; 409 por concurrencia; 422 por transición inválida |
+
+Listado: `resourceId` busca coincidencias parciales sin distinguir mayúsculas;
+`from`/`to` filtran intervalos que intersectan. Admite `page`, `pageSize`
+(máximo 100) y `sort`: `start`, `end`, `createdAt` o sus variantes con `-`.
+
+Fechas: ISO 8601 con offset, persistidas en UTC y mostradas en hora local.
+Los errores usan ProblemDetails con `code` y `errors` por campo en validación.
+`X-Correlation-Id` llega a eventos y logs del Worker.
+`/health` comprueba PostgreSQL y RabbitMQ y devuelve 503 si alguno falla.
+
+Rutas SPA: `/bookings`, `/bookings/new` y `/bookings/:id`.
 Filtros, orden y paginación se conservan en la URL.
 
-`features/bookings` agrupa tipos, cliente, hooks y componentes de reservas.
-`lib` centraliza HTTP, ProblemDetails y fechas; `components` contiene las piezas
-reutilizables. TanStack Query gestiona la caché; React Hook Form y Zod validan el alta.
+## Datos de ejemplo
 
-Tests y build del frontend (dentro de `web/`):
+Con API y Worker arrancados, desde la raíz:
 
 ```bash
-npm test
-npm run build
+node scripts/seed.mjs
 ```
+
+Crea un recurso `Sala Demo <sufijo>` nuevo y estas reservas para mañana, en UTC:
+
+| Reserva | Horario | Estado inicial |
+| --- | --- | --- |
+| Confirmada | 10:00–11:00 | Confirmed |
+| Solapada | 10:30–11:30 | Pending |
+| Adyacente | 11:00–12:00 | Pending |
+
+Buscar `Sala Demo` en la UI: confirmar la solapada devuelve 409 y conserva Pending;
+la adyacente puede confirmarse. El Worker registra la primera notificación.
+
+## Arquitectura y eventos
+
+```mermaid
+flowchart LR
+    Web["React / Vite"] -->|HTTP| API["Bookings.Api"]
+    API --> App["Bookings.Application"]
+    API --> Infra["Bookings.Infrastructure"]
+    App --> Domain["Bookings.Domain"]
+    Infra -. implementa puertos .-> App
+    Infra --> PG["PostgreSQL: booking / notifications"]
+    Infra --> MQ["RabbitMQ"]
+    Infra -. contratos V1 .-> Contracts["Bookings.Contracts"]
+    MQ --> Worker["Notifications.Worker"]
+    Worker -. contratos V1 .-> Contracts
+    Worker --> PG
+```
+
+Domain no depende de infraestructura; Application solo referencia Domain.
+El Worker solo referencia Contracts entre los proyectos de la solución.
+
+Unit of Work guarda reserva y Outbox en una transacción. Cada 2 s, el publicador
+lee pendientes con `FOR UPDATE SKIP LOCKED` y los marca tras el publisher confirm.
+Reintenta con espera exponencial hasta 60 s; la API puede confirmar con el broker caído.
+
+La entrega es al menos una vez. El Worker deduplica por `EventId` único en
+`notifications.notifications` y envía el ACK después de persistir.
+Solo una inserción nueva genera el log. La persistencia tiene 3 intentos
+(esperas de 1 y 2 seg), tras los cuales el mensaje va a la DLQ; los mensajes
+inválidos van directamente. Se configura en `RabbitMq` del Worker.
+
+```mermaid
+sequenceDiagram
+    participant UI as React
+    participant API as API / Application
+    participant DB as PostgreSQL
+    participant Pub as Publicador Outbox
+    participant MQ as RabbitMQ
+    participant W as Worker
+    UI->>API: POST /api/bookings/{id}/confirm
+    API->>API: ConfirmBookingCommand y Booking.Confirm()
+    API->>API: Handler: BookingConfirmed a BookingConfirmedV1
+    API->>DB: Unit of Work: reserva + Outbox, commit único
+    API-->>UI: 200 Confirmed
+    Pub->>DB: Leer pendientes con bloqueo
+    Pub->>MQ: Publicar evento persistente
+    par Publicador
+        MQ-->>Pub: Publisher confirm
+        Pub->>DB: Marcar procesado y commit
+    and Consumidor
+        MQ->>W: BookingConfirmedV1
+        W->>DB: Insertar notificación o detectar duplicado
+        DB-->>W: Resultado persistido
+        W->>W: Log solo si es nueva
+        W-->>MQ: ACK
+    end
+```
+
+La cancelación sigue el mismo flujo con `BookingCancelledV1`.
+
+### Topología de RabbitMQ
+
+| Elemento | Tipo / binding |
+| --- | --- |
+| `bookings.events` | Exchange topic |
+| `bookings.notifications` | Cola; `booking.confirmed.v1` y `booking.cancelled.v1` |
+| `bookings.events.dlx` | Exchange direct para rechazos |
+| `bookings.notifications.dlq` | Cola de error; `bookings.notifications.failed` |
+
+Exchanges y colas son durables; los mensajes son persistentes.
+La publicación usa mandatory y publisher confirms.
+
+## Tests
+
+Con Docker arrancado y las dependencias instaladas, desde la raíz:
+
+```bash
+dotnet test Bookings.sln -m:1
+npm --prefix web test
+npm --prefix web run build
+```
+`-m:1` limita el consumo de recursos. 
+
+Si Testcontainers no detecta Docker con Colima:
+
+```bash
+export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+```
+
+
+
