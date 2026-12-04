@@ -12,9 +12,12 @@ src/
   Bookings.Notifications.Worker/
 web/src/
   app/ components/ features/bookings/ lib/ pages/ test/
+web/e2e/                         Flujo E2E con Playwright
 tests/
-scripts/seed.mjs
+scripts/                        Seed y ejecución E2E
+.github/workflows/ci.yml
 docker-compose.yml
+docker-compose.e2e.yml
 NuGet.Config
 ```
 
@@ -30,7 +33,7 @@ el cliente HTTP, los errores y las fechas.
 | Persistencia y eventos | PostgreSQL 16, EF Core/Npgsql, RabbitMQ.Client |
 | Frontend | React 18, TypeScript strict, Vite, Tailwind CSS |
 | Navegación, datos y formularios | React Router, TanStack Query, React Hook Form y Zod |
-| Tests | xUnit, WebApplicationFactory, Testcontainers; Vitest y Testing Library |
+| Tests | xUnit, WebApplicationFactory, Testcontainers; Vitest, Testing Library y Playwright |
 
 React facilita la composición y el tipado. El servidor es la fuente de verdad:
 las acciones actualizan el cliente cuando la API confirma el cambio.
@@ -210,5 +213,14 @@ export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
 
+### E2E y CI
 
+```bash
+cd web
+npx playwright install chromium
+npm run test:e2e
+```
+Informe con `npm run test:e2e:report` desde `web/`.
 
+GitHub Actions ejecuta build, tests de backend/frontend y E2E en cada PR y push
+a `main` o `develop`.
