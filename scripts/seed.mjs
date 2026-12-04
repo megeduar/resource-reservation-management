@@ -26,13 +26,13 @@ async function post(path, body) {
 try {
     const bookings = [];
     for (const [name, from, to] of [
-        ['Resource confirmada', 0, 60],
-        ['Resource solapada', 30, 90],
-        ['Resource adyacente', 60, 120],
+        ['Confirmada', 0, 60],
+        ['Solapada', 30, 90],
+        ['Adyacente', 60, 120],
     ]) {
         bookings.push(await post('/bookings', {
             resourceId,
-            customer: { name, email: 'resource@example.com' },
+            customer: { name, email: 'sala@example.com' },
             start: new Date(start.getTime() + from * 60_000).toISOString(),
             end: new Date(start.getTime() + to * 60_000).toISOString(),
         }));
