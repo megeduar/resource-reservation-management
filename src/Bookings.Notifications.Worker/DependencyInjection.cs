@@ -1,3 +1,4 @@
+using Bookings.Observability;
 using Bookings.Notifications.Worker.Messaging;
 using Bookings.Notifications.Worker.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddNotifications(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddBookingTracing(configuration, "Bookings.Notifications.Worker");
         var connectionString = configuration.GetConnectionString("Notifications")
             ?? throw new InvalidOperationException("ConnectionStrings:Notifications is required.");
         services.AddDbContext<NotificationsDbContext>(options => options.UseNpgsql(connectionString,

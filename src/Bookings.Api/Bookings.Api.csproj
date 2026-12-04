@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <ProjectReference Include="../Bookings.Observability/Bookings.Observability.csproj" />
     <ProjectReference Include="../Bookings.Application/Bookings.Application.csproj" />
     <ProjectReference Include="../Bookings.Infrastructure/Bookings.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Swashbuckle.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
   </ItemGroup>
 </Project>

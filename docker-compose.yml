@@ -15,6 +15,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 5s
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
   rabbitmq:
     image: rabbitmq:4-management
     ports:

@@ -1,11 +1,15 @@
-using System.Net;
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.Http.Json;
+using System.Net;
 using System.Text.Json;
+using System.Text;
 using Bookings.Api.Contracts;
 using Bookings.Application.Bookings.Models;
 using Bookings.Contracts;
 using Bookings.Infrastructure.Messaging.RabbitMq;
 using Bookings.Notifications.Worker.Messaging;
+using Bookings.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -104,6 +108,17 @@ public sealed class NotificationConsumerTests(NotificationsFixture fixture) : IA
     [Fact]
     public async Task Api_confirmation_survives_a_broker_outage_and_worker_processes_confirmation_and_cancellation_after_recovery()
     {
+        var spans = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name is BookingTelemetry.SourceName or "Microsoft.AspNetCore",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Enqueue
+        };
+        ActivitySource.AddActivityListener(listener);
+        var traceId = ActivityTraceId.CreateRandom();
+        var traceParent = $"00-{traceId}-{ActivitySpanId.CreateRandom()}-01";
+        ActivityContext storedContext = default;
         await using var worker = await fixture.StartWorkerAsync();
         await using var api = fixture.CreateApi();
         using var client = api.CreateClient();
@@ -117,11 +132,21 @@ public sealed class NotificationConsumerTests(NotificationsFixture fixture) : IA
         await fixture.StopRabbitAsync();
         try
         {
-            var response = await client.PostAsync($"/api/bookings/{booking.Id}/confirm", null);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/bookings/{booking.Id}/confirm");
+            request.Headers.Add("traceparent", traceParent);
+            request.Headers.Add("tracestate", "demo=luckia");
+            var response = await client.SendAsync(request);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             await using var context = fixture.CreateBookingsContext();
             var outbox = Assert.Single(await context.OutboxMessages.ToListAsync());
             Assert.Null(outbox.ProcessedAtUtc);
+            storedContext = TracePropagation.Parse(outbox.TraceParent, outbox.TraceState);
+            Assert.Equal(traceId, storedContext.TraceId);
+            Assert.Equal("demo=luckia", storedContext.TraceState);
+            await NotificationsFixture.WaitUntilAsync(() => Task.FromResult(
+                spans.Any(span => span.TraceId == traceId && span.Kind == ActivityKind.Server)));
+            Assert.Equal(storedContext.SpanId, Assert.Single(spans,
+                span => span.TraceId == traceId && span.Kind == ActivityKind.Server).SpanId);
         }
         finally
         {
@@ -133,6 +158,17 @@ public sealed class NotificationConsumerTests(NotificationsFixture fixture) : IA
         var confirmation = await fixture.WaitForNotificationAsync(booking.Id, nameof(BookingConfirmedV1));
         Assert.Equal("end-to-end-notifications", confirmation.CorrelationId);
         Assert.Equal(booking.Customer.Email, confirmation.CustomerEmail);
+        await NotificationsFixture.WaitUntilAsync(() => Task.FromResult(spans.Any(
+            span => span.TraceId == traceId && span.Kind == ActivityKind.Consumer
+                && spans.Any(parent => parent.Kind == ActivityKind.Producer && parent.SpanId == span.ParentSpanId))));
+        var consumed = Assert.Single(spans, span => span.TraceId == traceId && span.Kind == ActivityKind.Consumer);
+        var published = Assert.Single(spans, span => span.TraceId == traceId
+            && span.Kind == ActivityKind.Producer && span.SpanId == consumed.ParentSpanId);
+        Assert.Equal(storedContext.SpanId, published.ParentSpanId);
+        Assert.Equal("demo=luckia", consumed.TraceStateString);
+        Assert.Equal(confirmation.EventId.ToString(), consumed.GetTagItem("messaging.message.id"));
+        Assert.NotEqual(ActivityStatusCode.Error, published.Status);
+        Assert.NotEqual(ActivityStatusCode.Error, consumed.Status);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/bookings/{booking.Id}/cancel",
             new CancelBookingRequest("Customer request"))).StatusCode);
         var cancellation = await fixture.WaitForNotificationAsync(booking.Id, nameof(BookingCancelledV1));
@@ -141,6 +177,23 @@ public sealed class NotificationConsumerTests(NotificationsFixture fixture) : IA
         await using var notifications = fixture.CreateContext();
         Assert.Equal(2, await notifications.Notifications.CountAsync());
         await NotificationsFixture.WaitUntilAsync(() => Task.FromResult(worker.Logs.Notifications.Count == 2));
+    }
+
+    [Fact]
+    public async Task Malformed_trace_headers_do_not_prevent_notification_processing()
+    {
+        await using var worker = await fixture.StartWorkerAsync();
+        var message = ConfirmedEvent();
+        await fixture.PublishAsync(message, BookingMessaging.ConfirmedRoutingKey, headers: new Dictionary<string, object?>
+        {
+            ["traceparent"] = Encoding.UTF8.GetBytes("invalid-trace-context"),
+            ["tracestate"] = 42
+        });
+
+        var notification = await fixture.WaitForNotificationAsync(message.BookingId, nameof(BookingConfirmedV1));
+
+        Assert.Equal(message.EventId, notification.EventId);
+        Assert.Equal(message.CorrelationId, notification.CorrelationId);
     }
 
     private static BookingConfirmedV1 ConfirmedEvent()

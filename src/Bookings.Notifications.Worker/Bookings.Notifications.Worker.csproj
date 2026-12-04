@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Bookings.Observability/Bookings.Observability.csproj" />
     <ProjectReference Include="../Bookings.Contracts/Bookings.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>

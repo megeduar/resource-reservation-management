@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Bookings.Contracts;
 using Bookings.Notifications.Worker.Persistence;
+using Bookings.Observability;
 using Microsoft.Extensions.Options;
-using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using RabbitMQ.Client;
 
 namespace Bookings.Notifications.Worker.Messaging;
 
@@ -87,6 +89,25 @@ internal sealed class NotificationConsumer(
 
     private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken cancellationToken)
     {
+        Activity.Current = null;
+        using var activity = BookingTelemetry.StartMessaging(
+            "process", ActivityKind.Consumer, TracePropagation.Extract(delivery.BasicProperties.Headers),
+            BookingMessaging.NotificationsQueue, delivery.RoutingKey,
+            delivery.BasicProperties.MessageId, delivery.BasicProperties.CorrelationId);
+        try
+        {
+            await ProcessDeliveryAsync(channel, delivery, cancellationToken, activity);
+        }
+        catch (Exception exception)
+        {
+            BookingTelemetry.RecordError(activity, exception);
+            throw;
+        }
+    }
+
+    private async Task ProcessDeliveryAsync(
+        IChannel channel, BasicDeliverEventArgs delivery, CancellationToken cancellationToken, Activity? activity)
+    {
         Notification notification;
         try
         {
@@ -96,6 +117,7 @@ internal sealed class NotificationConsumer(
         }
         catch (JsonException exception)
         {
+            BookingTelemetry.RecordError(activity, exception);
             logger.LogWarning(exception, "Invalid notification event {MessageId}, correlation {CorrelationId}; sending to DLQ",
                 delivery.BasicProperties.MessageId, delivery.BasicProperties.CorrelationId);
             await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, cancellationToken);
@@ -140,11 +162,11 @@ internal sealed class NotificationConsumer(
 
         if (persisted)
         {
-            // Commit precedes ACK. Redelivery after a lost ACK is safe because EventId is unique.
             await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken);
         }
         else
         {
+            activity?.SetStatus(ActivityStatusCode.Error, "notification.retry_exhausted");
             logger.LogError("Notification failed after {MaxAttempts} attempts; sending to {DeadLetterQueue}",
                 options.Value.MaxAttempts, BookingMessaging.DeadLetterQueue);
             await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, cancellationToken);

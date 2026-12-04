@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Bookings.Infrastructure.Messaging.Outbox;
 
 public sealed class OutboxMessage
@@ -12,11 +14,15 @@ public sealed class OutboxMessage
         Type = type;
         RoutingKey = routingKey;
         Payload = payload;
+        TraceParent = Activity.Current?.Id;
+        TraceState = Activity.Current?.TraceStateString;
     }
 
     public Guid Id { get; private set; }
     public DateTimeOffset OccurredAtUtc { get; private set; }
     public string CorrelationId { get; private set; } = null!;
+    public string? TraceParent { get; private set; }
+    public string? TraceState { get; private set; }
     public string Type { get; private set; } = null!;
     public string RoutingKey { get; private set; } = null!;
     public string Payload { get; private set; } = null!;

@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Text;
 using Bookings.Infrastructure.Messaging.Outbox;
+using Bookings.Observability;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 
@@ -14,6 +16,11 @@ internal sealed class RabbitMqPublisher(IOptions<RabbitMqOptions> options) : IMe
     public async Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
+
+        Activity.Current = null;
+        using var activity = BookingTelemetry.StartMessaging(
+            "publish", ActivityKind.Producer, TracePropagation.Parse(message.TraceParent, message.TraceState),
+            RabbitMqTopology.Exchange, message.RoutingKey, message.Id.ToString(), message.CorrelationId);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -41,6 +48,7 @@ internal sealed class RabbitMqPublisher(IOptions<RabbitMqOptions> options) : IMe
                 Type = message.Type,
                 ContentType = "application/json",
                 Persistent = true,
+                Headers = TracePropagation.Inject(activity?.Context ?? TracePropagation.Parse(message.TraceParent, message.TraceState)),
                 Timestamp = new AmqpTimestamp(message.OccurredAtUtc.ToUnixTimeSeconds())
             };
             await _channel.BasicPublishAsync(
@@ -48,8 +56,9 @@ internal sealed class RabbitMqPublisher(IOptions<RabbitMqOptions> options) : IMe
                 basicProperties: properties, body: Encoding.UTF8.GetBytes(message.Payload),
                 cancellationToken: timeout.Token);
         }
-        catch
+        catch (Exception exception)
         {
+            BookingTelemetry.RecordError(activity, exception);
             await ResetAsync();
             throw;
         }

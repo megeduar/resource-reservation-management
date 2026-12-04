@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../Bookings.Observability/Bookings.Observability.csproj" />
     <ProjectReference Include="../Bookings.Application/Bookings.Application.csproj" />
     <ProjectReference Include="../Bookings.Contracts/Bookings.Contracts.csproj" />
   </ItemGroup>

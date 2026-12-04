@@ -9,6 +9,7 @@ src/
   Bookings.Infrastructure/
   Bookings.Api/
   Bookings.Contracts/
+  Bookings.Observability/          Instrumentación compartida y propagación W3C
   Bookings.Notifications.Worker/
 web/src/
   app/ components/ features/bookings/ lib/ pages/ test/
@@ -33,6 +34,7 @@ el cliente HTTP, los errores y las fechas.
 | Persistencia y eventos | PostgreSQL 16, EF Core/Npgsql, RabbitMQ.Client |
 | Frontend | React 18, TypeScript strict, Vite, Tailwind CSS |
 | Navegación, datos y formularios | React Router, TanStack Query, React Hook Form y Zod |
+| Observabilidad | OpenTelemetry, OTLP y Jaeger opcional |
 | Tests | xUnit, WebApplicationFactory, Testcontainers; Vitest, Testing Library y Playwright |
 
 React facilita la composición y el tipado. El servidor es la fuente de verdad:
@@ -142,7 +144,8 @@ flowchart LR
 ```
 
 Domain no depende de infraestructura; Application solo referencia Domain.
-El Worker solo referencia Contracts entre los proyectos de la solución.
+El Worker referencia Contracts y Observability; esta última comparte configuración
+y propagación de trazas con API e Infrastructure.
 
 Unit of Work guarda reserva y Outbox en una transacción. Cada 2 s, el publicador
 lee pendientes con `FOR UPDATE SKIP LOCKED` y los marca tras el publisher confirm.
@@ -194,6 +197,21 @@ La cancelación sigue el mismo flujo con `BookingCancelledV1`.
 
 Exchanges y colas son durables; los mensajes son persistentes.
 La publicación usa mandatory y publisher confirms.
+
+### Trazas distribuidas
+
+```bash
+docker compose --profile observability up -d --wait
+
+# En las terminales de API y Worker, antes de arrancarlos:
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+```
+
+Arrancar o reiniciar API y Worker con las variables en ambas terminales.
+Confirmar una reserva y buscar el servicio `Bookings.Api` en 
+[Jaeger](http://localhost:16686): la traza contiene la petición HTTP,
+la publicación en RabbitMQ y el procesamiento en `Bookings.Notifications.Worker`.
 
 ## Tests
 

@@ -107,7 +107,8 @@ public sealed class NotificationsFixture : IAsyncLifetime
     public WebApplicationFactory<Program> CreateApi() =>
         new NotificationsApiFactory(_postgres.GetConnectionString(), RabbitConnectionString);
 
-    public async Task PublishAsync<T>(T message, string routingKey, string? json = null) where T : notnull
+    public async Task PublishAsync<T>(T message, string routingKey, string? json = null,
+        IDictionary<string, object?>? headers = null) where T : notnull
     {
         var payload = json ?? JsonSerializer.Serialize(message, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var eventId = message switch
@@ -124,7 +125,7 @@ public sealed class NotificationsFixture : IAsyncLifetime
             basicProperties: new BasicProperties
             {
                 Type = typeof(T).Name, MessageId = eventId.ToString(), CorrelationId = correlationId,
-                Persistent = true, ContentType = "application/json"
+                Persistent = true, ContentType = "application/json", Headers = headers
             }, body: Encoding.UTF8.GetBytes(payload));
     }
 
