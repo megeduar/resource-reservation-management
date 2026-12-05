@@ -7,6 +7,7 @@ function required(name: string): string {
 }
 
 const apiUrl = required('E2E_API_URL');
+const workerUrl = required('E2E_WORKER_URL');
 const webUrl = required('E2E_WEB_URL');
 
 export default defineConfig({
@@ -32,6 +33,20 @@ export default defineConfig({
                 DOTNET_ENVIRONMENT: 'Development',
                 ASPNETCORE_URLS: apiUrl,
                 ConnectionStrings__Bookings: required('E2E_CONNECTION_STRING'),
+                RabbitMq__ConnectionString: required('E2E_RABBITMQ_URL'),
+                Cors__AllowedOrigins__0: webUrl,
+                'Logging__LogLevel__Microsoft.EntityFrameworkCore': 'Warning',
+            },
+            reuseExistingServer: false,
+            timeout: 90_000,
+            gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
+        },
+        {
+            command: 'dotnet run --project ../src/Bookings.Notifications.Worker --configuration Release --no-launch-profile',
+            url: `${workerUrl}/health`,
+            env: {
+                ASPNETCORE_URLS: workerUrl,
+                ConnectionStrings__Notifications: required('E2E_CONNECTION_STRING'),
                 RabbitMq__ConnectionString: required('E2E_RABBITMQ_URL'),
                 Cors__AllowedOrigins__0: webUrl,
                 'Logging__LogLevel__Microsoft.EntityFrameworkCore': 'Warning',

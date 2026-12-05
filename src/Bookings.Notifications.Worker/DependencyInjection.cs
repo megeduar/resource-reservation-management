@@ -1,6 +1,7 @@
 using Bookings.Observability;
 using Bookings.Notifications.Worker.Messaging;
 using Bookings.Notifications.Worker.Persistence;
+using Bookings.Notifications.Worker.Realtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -10,6 +11,12 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddNotifications(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddSignalR();
+        services.AddSingleton<BookingUpdates>();
+        var origins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+            ?? ["http://localhost:5173", "http://127.0.0.1:5173"];
+        services.AddCors(options => options.AddDefaultPolicy(policy =>
+            policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
         services.AddBookingTracing(configuration, "Bookings.Notifications.Worker");
         var connectionString = configuration.GetConnectionString("Notifications")
             ?? throw new InvalidOperationException("ConnectionStrings:Notifications is required.");

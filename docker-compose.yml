@@ -32,13 +32,22 @@ services:
       dockerfile: docker/backend.Dockerfile
       target: worker
     environment:
+      ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__Notifications: Host=postgres;Database=bookings;Username=bookings;Password=bookings
       RabbitMq__ConnectionString: amqp://guest:guest@rabbitmq:5672/
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+    ports:
+      - "127.0.0.1:5081:8080"
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
   web:
     build:
       context: .
@@ -47,6 +56,8 @@ services:
       - "127.0.0.1:5173:80"
     depends_on:
       api:
+        condition: service_healthy
+      worker:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]

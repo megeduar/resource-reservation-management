@@ -6,6 +6,8 @@ using Bookings.Infrastructure.Messaging.RabbitMq;
 using Bookings.Infrastructure.Persistence;
 using Bookings.Notifications.Worker.Messaging;
 using Bookings.Notifications.Worker.Persistence;
+using Bookings.Notifications.Worker.Realtime;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -66,7 +68,8 @@ public sealed class NotificationsFixture : IAsyncLifetime
 
     public async Task<WorkerLease> StartWorkerAsync(int failures = 0)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Notifications"] = _postgres.GetConnectionString(),
@@ -83,6 +86,8 @@ public sealed class NotificationsFixture : IAsyncLifetime
         builder.Services.AddSingleton(plan);
         builder.Services.Replace(ServiceDescriptor.Scoped<INotificationStore, TestNotificationStore>());
         var host = builder.Build();
+        host.UseCors();
+        host.MapNotificationEndpoints();
         try
         {
             await host.Services.MigrateNotificationsDatabaseAsync();
@@ -99,7 +104,7 @@ public sealed class NotificationsFixture : IAsyncLifetime
         catch
         {
             await host.StopAsync();
-            host.Dispose();
+            await host.DisposeAsync();
             throw;
         }
     }
@@ -188,6 +193,7 @@ public sealed class NotificationsFixture : IAsyncLifetime
 
 public sealed class WorkerLease(IHost host, FailurePlan plan, CapturedLogs logs) : IAsyncDisposable
 {
+    public TestServer Server => host.GetTestServer();
     public IServiceProvider Services => host.Services;
     public FailurePlan Plan => plan;
     public CapturedLogs Logs => logs;

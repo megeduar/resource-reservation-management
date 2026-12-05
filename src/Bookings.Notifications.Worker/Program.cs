@@ -1,10 +1,13 @@
 using Bookings.Notifications.Worker;
+using Bookings.Notifications.Worker.Realtime;
 
-var builder = Host.CreateApplicationBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 builder.Services.AddNotifications(builder.Configuration);
 
-using var host = builder.Build();
-await host.Services.MigrateNotificationsDatabaseAsync();
-await host.RunAsync();
+await using var app = builder.Build();
+await app.Services.MigrateNotificationsDatabaseAsync();
+app.UseCors();
+app.MapNotificationEndpoints();
+await app.RunAsync();

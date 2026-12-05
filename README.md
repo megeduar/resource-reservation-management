@@ -17,6 +17,7 @@ puede tardar varios minutos mientras descarga las imágenes y compila.
 | Frontend | http://localhost:5173 |
 | Swagger (API) | http://localhost:5080/swagger |
 | Estado de API y dependencias | http://localhost:5080/health |
+| Worker / Hub SignalR | http://localhost:5081/health · `http://localhost:5081/hubs/bookings` |
 | RabbitMQ Management | http://localhost:15672 · `guest` / `guest` |
 | Jaeger (trazas) | http://localhost:16686 |
 | pgAdmin (administración de PostgreSQL) | http://localhost:5050 · `admin@example.com` / `admin` |
@@ -73,7 +74,7 @@ el cliente HTTP, los errores y las fechas.
 | Backend | .NET 8, C# 12, ASP.NET Core, FluentValidation |
 | Aplicación | DDD, CQRS y MediatR 12.4.1 (Apache-2.0) |
 | Persistencia y eventos | PostgreSQL 16, EF Core/Npgsql, RabbitMQ.Client |
-| Frontend | React 18, TypeScript strict, Vite, Tailwind CSS |
+| Frontend | React 18, TypeScript strict, Vite, Tailwind CSS, SignalR |
 | Navegación, datos y formularios | React Router, TanStack Query, React Hook Form y Zod |
 | Observabilidad | OpenTelemetry, OTLP y Jaeger opcional |
 | Tests | xUnit, NetArchTest, WebApplicationFactory, Testcontainers; Vitest, Testing Library y Playwright |
@@ -123,8 +124,9 @@ En los `appsettings.json`: `ConnectionStrings:Bookings` (API),
 `ConnectionStrings:Notifications` (Worker) y `RabbitMq:ConnectionString` (ambos).
 Las variables .NET sustituyen `:` por `__`.
 
-El frontal usa `VITE_API_BASE_URL` en `web/.env.local` (ver `web/.env.example`);
-CORS se configura mediante `Cors:AllowedOrigins` en la API.
+El frontal usa `VITE_API_BASE_URL` y `VITE_NOTIFICATIONS_HUB_URL` en
+`web/.env.local` (ver `web/.env.example`); CORS se configura mediante
+`Cors:AllowedOrigins` en API y Worker.
 
 | Método | Endpoint | Resultado |
 | --- | --- | --- |
@@ -145,6 +147,30 @@ Los errores usan ProblemDetails con `code` y `errors` por campo en validación.
 
 Rutas SPA: `/bookings`, `/bookings/new` y `/bookings/:id`.
 Filtros, orden y paginación se conservan en la URL.
+
+### Actualización en tiempo real (SignalR)
+
+El listado y el detalle se actualizan automáticamente cuando el Worker procesa
+una confirmación o cancelación recibida de RabbitMQ. El flujo es:
+API → reserva + Outbox → RabbitMQ → Worker → SignalR → frontend.
+
+El Worker aloja el Hub en `/hubs/bookings`. Después de persistir la notificación,
+emite `BookingChanged` con `eventId`, `bookingId`, `eventType` y el `payload`
+original (`BookingConfirmedV1` o `BookingCancelledV1`). El frontend identifica
+la reserva afectada e invalida las consultas del listado y del detalle para
+obtener los datos actuales por HTTP, conservando filtros, orden y paginación.
+Las operaciones rechazadas y los eventos que fallan al procesarse no generan
+avisos de éxito. Si el Worker está parado, los eventos esperan en RabbitMQ.
+
+El cliente reintenta la conexión y vuelve a consultar los datos al conectar o
+reconectar para recuperar cambios perdidos durante un corte. El proxy Docker
+permite WebSockets. Para comprobarlo, abre el listado en una pestaña y una reserva
+en otra: al confirmarla o cancelarla, ambas vistas reflejan el estado sin recargar.
+
+La difusión a navegadores conectados no es persistente; el ACK a RabbitMQ se envía
+después de persistir y difundir. Una redelivery puede repetir el aviso sin duplicar
+la notificación guardada. La demo usa una instancia del Worker; para varias réplicas
+haría falta un backplane de SignalR o Azure SignalR Service.
 
 ## Datos de ejemplo
 
@@ -186,6 +212,7 @@ flowchart LR
     MQ --> Worker["Notifications.Worker"]
     Worker -. contratos V1 .-> Contracts
     Worker --> PG
+    Worker -->|SignalR| Web
 ```
 
 Domain no depende de infraestructura; Application solo referencia Domain.
@@ -197,7 +224,7 @@ lee pendientes con `FOR UPDATE SKIP LOCKED` y los marca tras el publisher confir
 Reintenta con espera exponencial hasta 60 s; la API puede confirmar con el broker caído.
 
 La entrega es al menos una vez. El Worker deduplica por `EventId` único en
-`notifications.notifications` y envía el ACK después de persistir.
+`notifications.notifications`, difunde el evento por SignalR y envía el ACK.
 Solo una inserción nueva genera el log. La persistencia tiene 3 intentos
 (esperas de 1 y 2 seg), tras los cuales el mensaje va a la DLQ; los mensajes
 inválidos van directamente. Se configura en `RabbitMq` del Worker.
@@ -225,6 +252,8 @@ sequenceDiagram
         W->>DB: Insertar notificación o detectar duplicado
         DB-->>W: Resultado persistido
         W->>W: Log solo si es nueva
+        W-->>UI: SignalR BookingChanged con tipo y payload del evento
+        UI->>API: Refrescar listado y detalle afectados
         W-->>MQ: ACK
     end
 ```

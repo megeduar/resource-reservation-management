@@ -65,3 +65,51 @@ test('Crear y confirmar una reserva; rechazar un solape y conservarlo pendiente'
 function status(page: Page) {
     return page.getByRole('region', { name: 'Datos de la reserva' }).locator('.status');
 }
+
+test('El worker consume RabbitMQ y actualiza listado y detalle por SignalR sin recargar', async ({ context, request }) => {
+    const api = `${process.env.E2E_API_URL}/api/bookings`;
+    const resource = `Realtime ${randomUUID()}`;
+    const start = new Date(Date.now() + 2 * 24 * 60 * 60_000);
+    const createdResponse = await request.post(api, { data: {
+        resourceId: resource,
+        customer: { name: 'Cliente tiempo real', email: 'realtime@example.com' },
+        start: start.toISOString(),
+        end: new Date(start.getTime() + 60 * 60_000).toISOString(),
+    } });
+    expect(createdResponse.status()).toBe(201);
+    const booking = await createdResponse.json() as { id: string };
+    const list = await context.newPage();
+    const detail = await context.newPage();
+
+    async function openConnected(page: Page, path: string) {
+        const ready = page.waitForEvent('websocket', { predicate: socket => socket.url().startsWith(
+            `${process.env.E2E_WORKER_URL!.replace('http:', 'ws:')}/hubs/bookings`) })
+            .then(socket => socket.waitForEvent('framereceived', {
+                predicate: frame => String(frame.payload).includes('{}\u001e'),
+            }));
+        await page.goto(path);
+        await ready;
+    }
+
+    const listPath = `/bookings?resourceId=${encodeURIComponent(resource)}&sort=-start&page=1&pageSize=20`;
+    await Promise.all([
+        openConnected(list, listPath),
+        openConnected(detail, `/bookings/${booking.id}`),
+    ]);
+    const row = list.getByRole('row').filter({ hasText: 'Cliente tiempo real' });
+    await expect(row).toContainText('Pendiente');
+    await expect(status(detail)).toHaveText('Pendiente');
+
+    // Peticiones desde otra sesión HTTP: ninguna página observadora ejecuta la mutación.
+    expect((await request.post(`${api}/${booking.id}/confirm`)).status()).toBe(200);
+    await expect(row).toContainText('Confirmada');
+    await expect(status(detail)).toHaveText('Confirmada');
+    await expect(detail.getByRole('button', { name: 'Confirmar reserva', exact: true })).toHaveCount(0);
+
+    expect((await request.post(`${api}/${booking.id}/cancel`, { data: { reason: 'Cambio desde otra sesión' } })).status()).toBe(200);
+    await expect(row).toContainText('Cancelada');
+    await expect(status(detail)).toHaveText('Cancelada');
+    await expect(detail.getByText('Cambio desde otra sesión')).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Cancelar reserva', exact: true })).toHaveCount(0);
+    expect(new URL(list.url()).search).toBe(new URL(listPath, list.url()).search);
+});
