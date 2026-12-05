@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bookings.Notifications.Work
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bookings.Observability", "src\Bookings.Observability\Bookings.Observability.csproj", "{A30C34C5-FDF4-4153-801A-1CD4ACA3CCE9}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bookings.ArchitectureTests", "tests\Bookings.ArchitectureTests\Bookings.ArchitectureTests.csproj", "{3379E6EA-4EB0-4F2D-B9D6-B945F46BC41B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -88,6 +90,10 @@ Global
 		{A30C34C5-FDF4-4153-801A-1CD4ACA3CCE9}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A30C34C5-FDF4-4153-801A-1CD4ACA3CCE9}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A30C34C5-FDF4-4153-801A-1CD4ACA3CCE9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3379E6EA-4EB0-4F2D-B9D6-B945F46BC41B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3379E6EA-4EB0-4F2D-B9D6-B945F46BC41B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3379E6EA-4EB0-4F2D-B9D6-B945F46BC41B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3379E6EA-4EB0-4F2D-B9D6-B945F46BC41B}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{B87EEE64-1775-4FDC-8830-E0304FB4022C} = {51DB52A7-A10D-40C0-9DC4-E8FE791F44B6}
@@ -102,5 +108,6 @@ Global
 		{5A171C93-2BBC-46BA-99CA-35BEC2C762CF} = {CE11F94B-358D-4324-A180-D200B8B97323}
 		{B6C2D57F-356E-4C0E-89F0-A50F15C577EA} = {CE11F94B-358D-4324-A180-D200B8B97323}
 		{A30C34C5-FDF4-4153-801A-1CD4ACA3CCE9} = {51DB52A7-A10D-40C0-9DC4-E8FE791F44B6}
+		{3379E6EA-4EB0-4F2D-B9D6-B945F46BC41B} = {CE11F94B-358D-4324-A180-D200B8B97323}
 	EndGlobalSection
 EndGlobal

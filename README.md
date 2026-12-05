@@ -1,5 +1,45 @@
 # Resource Reservation Management
 
+## Evaluación: un solo comando
+
+Solo necesitas Docker con Compose v2 arrancado. Desde la raíz del repositorio:
+
+```bash
+docker compose up -d --build --wait
+```
+
+ Construye y levanta Frontend, API, Worker de notificaciones, PostgreSQL, RabbitMQ,  
+Jaeger y pgAdmin. Las migraciones se aplican automáticamente. La primera ejecución  
+puede tardar varios minutos mientras descarga las imágenes y compila.
+
+| Servicio | URL / acceso |
+| --- | --- |
+| Frontend | http://localhost:5173 |
+| Swagger (API) | http://localhost:5080/swagger |
+| Estado de API y dependencias | http://localhost:5080/health |
+| RabbitMQ Management | http://localhost:15672 · `guest` / `guest` |
+| Jaeger (trazas) | http://localhost:16686 |
+| pgAdmin (administración de PostgreSQL) | http://localhost:5050 · `admin@example.com` / `admin` |
+| PostgreSQL (cliente SQL) | `localhost:5433` · base, usuario y contraseña: `bookings` |
+
+En pgAdmin ya aparece el servidor **Bookings (Docker)**; al abrirlo, introduce
+la contraseña `bookings`. En Jaeger, confirma o cancela una reserva y busca
+el servicio `Bookings.Api` para ver la traza hasta el worker.
+Las credenciales incluidas son para esta demo local.
+
+Opcional: cargar reservas de ejemplo y consultar logs:
+
+```bash
+docker compose run --rm seed
+docker compose logs -f api worker
+```
+
+Para detener todo conservando los datos:
+
+```bash
+docker compose down
+```
+
 ## Estructura
 
 ```text
@@ -15,6 +55,7 @@ web/src/
   app/ components/ features/bookings/ lib/ pages/ test/
 web/e2e/                         Flujo E2E con Playwright
 tests/
+  Bookings.ArchitectureTests/      Reglas de dependencia entre capas
 scripts/                        Seed y ejecución E2E
 .github/workflows/ci.yml
 docker-compose.yml
@@ -35,20 +76,22 @@ el cliente HTTP, los errores y las fechas.
 | Frontend | React 18, TypeScript strict, Vite, Tailwind CSS |
 | Navegación, datos y formularios | React Router, TanStack Query, React Hook Form y Zod |
 | Observabilidad | OpenTelemetry, OTLP y Jaeger opcional |
-| Tests | xUnit, WebApplicationFactory, Testcontainers; Vitest, Testing Library y Playwright |
+| Tests | xUnit, NetArchTest, WebApplicationFactory, Testcontainers; Vitest, Testing Library y Playwright |
 
 React facilita la composición y el tipado. El servidor es la fuente de verdad:
 las acciones actualizan el cliente cuando la API confirma el cambio.
 
-## Arranque
+## Desarrollo local (opcional)
 
 Requisitos: SDK de .NET 8, Node 24.15+ y Docker con Compose v2 arrancado.
 Colima en macOS, ejecutar primero `colima start`.
 
-Comandos desde la raíz, salvo el frontal. **API — terminal 1:**
+Si tenías la demo Docker levantada, ejecuta `docker compose down` antes de usar
+los mismos puertos en desarrollo. Comandos desde la raíz, salvo el frontal.
+**API — terminal 1:**
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait postgres rabbitmq
 dotnet restore Bookings.sln
 dotnet run --project src/Bookings.Api --launch-profile http
 ```
@@ -71,12 +114,8 @@ Con nvm, ejecutar `nvm install` y `nvm use` dentro de `web/` antes de `npm ci`.
 Migraciones en Development, activado por el perfil `http`;
 Worker aplica las suyas en el arranque.
 
-| Servicio | Dirección |
-| --- | --- |
-| Frontend | http://localhost:5173 |
-| Swagger / health | http://localhost:5080/swagger · http://localhost:5080/health |
-| RabbitMQ Management | http://localhost:15672 · guest / guest |
-| PostgreSQL | `localhost:5433` · base y usuario/contraseña: `bookings` |
+Frontend, Swagger, RabbitMQ y PostgreSQL usan las mismas direcciones de la tabla
+de evaluación.
 
 ### Configuración y API
 
@@ -109,7 +148,13 @@ Filtros, orden y paginación se conservan en la URL.
 
 ## Datos de ejemplo
 
-Con API y Worker arrancados, desde la raíz:
+Con la demo Docker arrancada:
+
+```bash
+docker compose run --rm seed
+```
+
+O con API y Worker en desarrollo local, desde la raíz:
 
 ```bash
 node scripts/seed.mjs
@@ -200,8 +245,10 @@ La publicación usa mandatory y publisher confirms.
 
 ### Trazas distribuidas
 
+La demo Docker ya envía las trazas de API y Worker a Jaeger. Para desarrollo local:
+
 ```bash
-docker compose --profile observability up -d --wait
+docker compose up -d --wait jaeger
 
 # En las terminales de API y Worker, antes de arrancarlos:
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
@@ -222,7 +269,15 @@ dotnet test Bookings.sln -m:1
 npm --prefix web test
 npm --prefix web run build
 ```
-`-m:1` limita el consumo de recursos. 
+`-m:1` limita el consumo de recursos. Los tests de arquitectura se ejecutan sin Docker:
+
+```bash
+dotnet test tests/Bookings.ArchitectureTests
+```
+
+Verifican Domain y Contracts limitados a la BCL; Application solo hacia Domain;
+Observability sin dependencias de negocio; Infrastructure sin API/Worker;
+y Worker solo hacia Contracts/Observability entre nuestros proyectos.
 
 Si Testcontainers no detecta Docker con Colima:
 

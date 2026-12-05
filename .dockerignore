@@ -1,0 +1,13 @@
+.git
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/dist-e2e
+**/coverage
+**/test-results
+**/playwright-report
+artifacts
+TestResults
+.env*
+**/.env*

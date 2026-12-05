@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Bookings.Domain/Bookings.Domain.csproj" />
+    <ProjectReference Include="../../src/Bookings.Application/Bookings.Application.csproj" />
+    <ProjectReference Include="../../src/Bookings.Infrastructure/Bookings.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Bookings.Contracts/Bookings.Contracts.csproj" />
+    <ProjectReference Include="../../src/Bookings.Notifications.Worker/Bookings.Notifications.Worker.csproj" />
+    <ProjectReference Include="../../src/Bookings.Observability/Bookings.Observability.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NetArchTest.Rules" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+</Project>
