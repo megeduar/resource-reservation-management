@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../Bookings.Contracts/Bookings.Contracts.csproj" />
+    <ProjectReference Include="../Bookings.Observability/Bookings.Observability.csproj" />
+    <PackageReference Include="RabbitMQ.Client" />
+  </ItemGroup>
+</Project>

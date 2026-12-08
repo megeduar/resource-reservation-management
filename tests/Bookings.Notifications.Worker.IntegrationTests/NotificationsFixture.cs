@@ -6,7 +6,7 @@ using Bookings.Infrastructure.Messaging.RabbitMq;
 using Bookings.Infrastructure.Persistence;
 using Bookings.Notifications.Worker.Messaging;
 using Bookings.Notifications.Worker.Persistence;
-using Bookings.Notifications.Worker.Realtime;
+using Bookings.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -64,12 +64,14 @@ public sealed class NotificationsFixture : IAsyncLifetime
         await NotificationTopology.DeclareAsync(channel);
         await channel.QueuePurgeAsync(BookingMessaging.NotificationsQueue);
         await channel.QueuePurgeAsync(BookingMessaging.DeadLetterQueue);
+        await RealtimeTopology.DeclareAsync(channel);
+        await channel.QueuePurgeAsync(BookingMessaging.RealtimeQueue);
+        await channel.QueuePurgeAsync(BookingMessaging.RealtimeDeadLetterQueue);
     }
 
     public async Task<WorkerLease> StartWorkerAsync(int failures = 0)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
+        var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Notifications"] = _postgres.GetConnectionString(),
@@ -86,8 +88,6 @@ public sealed class NotificationsFixture : IAsyncLifetime
         builder.Services.AddSingleton(plan);
         builder.Services.Replace(ServiceDescriptor.Scoped<INotificationStore, TestNotificationStore>());
         var host = builder.Build();
-        host.UseCors();
-        host.MapNotificationEndpoints();
         try
         {
             await host.Services.MigrateNotificationsDatabaseAsync();
@@ -104,13 +104,37 @@ public sealed class NotificationsFixture : IAsyncLifetime
         catch
         {
             await host.StopAsync();
-            await host.DisposeAsync();
+            host.Dispose();
             throw;
         }
     }
 
-    public WebApplicationFactory<Program> CreateApi() =>
-        new NotificationsApiFactory(_postgres.GetConnectionString(), RabbitConnectionString);
+    public WebApplicationFactory<Program> CreateApi(int recoveryIntervalSeconds = 2) =>
+        new NotificationsApiFactory(_postgres.GetConnectionString(), RabbitConnectionString, recoveryIntervalSeconds);
+
+    public async Task<RealtimeLease> StartRealtimeAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["RabbitMq:ConnectionString"] = RabbitConnectionString,
+            ["RabbitMq:ReconnectDelaySeconds"] = "1"
+        });
+        builder.Logging.ClearProviders();
+        builder.Services.AddRealtime(builder.Configuration);
+        var app = builder.Build();
+        app.UseRealtimeEndpoints();
+        try
+        {
+            await app.StartAsync();
+            await WaitUntilAsync(() => Task.FromResult(app.Services.GetRequiredService<RealtimeConsumerStatus>().IsConnected));
+            return new RealtimeLease(app);
+        }
+        catch { await app.DisposeAsync(); throw; }
+    }
+
+    public Task<IConnection> OpenConnectionAsync() => OpenRabbitAsync();
 
     public async Task PublishAsync<T>(T message, string routingKey, string? json = null,
         IDictionary<string, object?>? headers = null) where T : notnull
@@ -174,7 +198,7 @@ public sealed class NotificationsFixture : IAsyncLifetime
 
     public Task DisposeAsync() => Task.WhenAll(_postgres.DisposeAsync().AsTask(), _rabbit.DisposeAsync().AsTask());
 
-    private sealed class NotificationsApiFactory(string database, string rabbit) : WebApplicationFactory<Program>
+    private sealed class NotificationsApiFactory(string database, string rabbit, int recoveryIntervalSeconds) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -186,6 +210,7 @@ public sealed class NotificationsFixture : IAsyncLifetime
                 services.RemoveAll<BookingsDbContext>();
                 services.AddDbContext<BookingsDbContext>(options => options.UseNpgsql(database));
                 services.Configure<RabbitMqOptions>(options => options.ConnectionString = rabbit);
+                services.Configure<Bookings.Infrastructure.Messaging.Outbox.OutboxOptions>(options => options.RecoveryIntervalSeconds = recoveryIntervalSeconds);
             });
         }
     }
@@ -193,7 +218,6 @@ public sealed class NotificationsFixture : IAsyncLifetime
 
 public sealed class WorkerLease(IHost host, FailurePlan plan, CapturedLogs logs) : IAsyncDisposable
 {
-    public TestServer Server => host.GetTestServer();
     public IServiceProvider Services => host.Services;
     public FailurePlan Plan => plan;
     public CapturedLogs Logs => logs;
@@ -203,6 +227,12 @@ public sealed class WorkerLease(IHost host, FailurePlan plan, CapturedLogs logs)
         await host.StopAsync();
         host.Dispose();
     }
+}
+
+public sealed class RealtimeLease(WebApplication app) : IAsyncDisposable
+{
+    public TestServer Server => app.GetTestServer();
+    public async ValueTask DisposeAsync() { await app.StopAsync(); await app.DisposeAsync(); }
 }
 
 public sealed class FailurePlan(int failures)

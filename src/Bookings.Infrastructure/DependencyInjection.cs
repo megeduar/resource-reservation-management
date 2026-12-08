@@ -26,6 +26,11 @@ public static class DependencyInjection
         services.Configure<RabbitMqOptions>(configuration.GetSection("RabbitMq"));
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
         services.AddScoped<OutboxProcessor>();
+        services.AddSingleton<OutboxWakeup>();
+        services.AddOptions<OutboxOptions>().Bind(configuration.GetSection("Outbox"))
+            .Validate(options => options.RecoveryIntervalSeconds is >= 1 and <= 300,
+                "Outbox:RecoveryIntervalSeconds must be between 1 and 300.")
+            .ValidateOnStart();
         services.AddHostedService<OutboxBackgroundService>();
         return services;
     }

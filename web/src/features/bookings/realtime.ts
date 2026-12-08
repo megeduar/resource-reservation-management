@@ -5,7 +5,7 @@ import { bookingKeys } from './queries';
 
 export function subscribeToBookingUpdates(client: QueryClient) {
     const connection = new HubConnectionBuilder()
-        .withUrl(config.notificationsHubUrl, { withCredentials: false })
+        .withUrl(config.realtimeHubUrl, { withCredentials: false })
         .withAutomaticReconnect()
         .configureLogging(LogLevel.Error)
         .build();

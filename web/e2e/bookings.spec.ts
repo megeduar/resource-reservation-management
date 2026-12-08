@@ -66,7 +66,7 @@ function status(page: Page) {
     return page.getByRole('region', { name: 'Datos de la reserva' }).locator('.status');
 }
 
-test('El worker consume RabbitMQ y actualiza listado y detalle por SignalR sin recargar', async ({ context, request }) => {
+test('Realtime actualiza listado y detalle con el worker apagado y sondeo de recuperación de 120 segundos', async ({ context, request }) => {
     const api = `${process.env.E2E_API_URL}/api/bookings`;
     const resource = `Realtime ${randomUUID()}`;
     const start = new Date(Date.now() + 2 * 24 * 60 * 60_000);
@@ -83,7 +83,7 @@ test('El worker consume RabbitMQ y actualiza listado y detalle por SignalR sin r
 
     async function openConnected(page: Page, path: string) {
         const ready = page.waitForEvent('websocket', { predicate: socket => socket.url().startsWith(
-            `${process.env.E2E_WORKER_URL!.replace('http:', 'ws:')}/hubs/bookings`) })
+            `${process.env.E2E_REALTIME_URL!.replace('http:', 'ws:')}/hubs/bookings`) })
             .then(socket => socket.waitForEvent('framereceived', {
                 predicate: frame => String(frame.payload).includes('{}\u001e'),
             }));

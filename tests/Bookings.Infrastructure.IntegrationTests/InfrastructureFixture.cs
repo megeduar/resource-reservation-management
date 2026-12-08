@@ -11,6 +11,9 @@ using RabbitMQ.Client;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
 using Xunit;
+using Bookings.Contracts;
+using Bookings.Infrastructure.Messaging.Outbox;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Bookings.Infrastructure.IntegrationTests;
 
@@ -26,7 +29,8 @@ public sealed class InfrastructureFixture : IAsyncLifetime
         .WithImage("rabbitmq:4-management")
         .WithUsername("bookings").WithPassword("bookings").Build();
 
-    public ServiceProvider CreateProvider(IMessagePublisher? publisher = null, TestClock? clock = null)
+    public ServiceProvider CreateProvider(IMessagePublisher? publisher = null, TestClock? clock = null,
+        int recoveryIntervalSeconds = 2, DbCommandInterceptor? interceptor = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -38,6 +42,14 @@ public sealed class InfrastructureFixture : IAsyncLifetime
         services.AddSingleton<TimeProvider>(clock ?? new TestClock());
         services.AddApplication();
         services.AddInfrastructure(config);
+        services.Configure<OutboxOptions>(options => options.RecoveryIntervalSeconds = recoveryIntervalSeconds);
+        if (interceptor is not null)
+        {
+            services.RemoveAll<DbContextOptions<BookingsDbContext>>();
+            services.RemoveAll<BookingsDbContext>();
+            services.AddDbContext<BookingsDbContext>(options =>
+                options.UseNpgsql(_postgres.GetConnectionString()).AddInterceptors(interceptor));
+        }
         if (publisher is not null)
         {
             services.Replace(ServiceDescriptor.Singleton(publisher));
@@ -62,6 +74,8 @@ public sealed class InfrastructureFixture : IAsyncLifetime
         await using var channel = await connection.CreateChannelAsync();
         await RabbitMqTopology.DeclareAsync(channel);
         await channel.QueuePurgeAsync(RabbitMqTopology.NotificationsQueue);
+        await channel.QueuePurgeAsync(BookingMessaging.RealtimeQueue);
+        await channel.QueuePurgeAsync(BookingMessaging.RealtimeDeadLetterQueue);
     }
 
     public Task<IConnection> OpenRabbitConnectionAsync() =>

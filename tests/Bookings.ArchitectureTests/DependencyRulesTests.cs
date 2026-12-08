@@ -44,7 +44,15 @@ public sealed class DependencyRulesTests
     public void Worker_only_depends_on_Contracts_and_Observability_among_solution_projects()
     {
         AssertNoDependencies("Bookings.Notifications.Worker",
-            "Bookings.Domain", "Bookings.Application", "Bookings.Infrastructure", "Bookings.Api");
+            "Bookings.Domain", "Bookings.Application", "Bookings.Infrastructure", "Bookings.Api",
+            "Bookings.Realtime", "Microsoft.AspNetCore");
+    }
+
+    [Fact]
+    public void Realtime_is_independent_of_business_processing_and_persistence()
+    {
+        AssertNoDependencies("Bookings.Realtime", "Bookings.Domain", "Bookings.Application",
+            "Bookings.Infrastructure", "Bookings.Api", "Bookings.Notifications.Worker", "Microsoft.EntityFrameworkCore", "Npgsql");
     }
 
     private static Types LoadTypes(string assemblyName)

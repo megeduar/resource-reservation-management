@@ -9,7 +9,7 @@ docker compose up -d --build --wait
 ```
 
  Construye y levanta Frontend, API, Worker de notificaciones, PostgreSQL, RabbitMQ,  
-Jaeger y pgAdmin. Las migraciones se aplican automáticamente. La primera ejecución  
+Realtime (Hub SignalR), Jaeger y pgAdmin. Las migraciones se aplican automáticamente. La primera ejecución
 puede tardar varios minutos mientras descarga las imágenes y compila.
 
 | Servicio | URL / acceso |
@@ -17,7 +17,7 @@ puede tardar varios minutos mientras descarga las imágenes y compila.
 | Frontend | http://localhost:5173 |
 | Swagger (API) | http://localhost:5080/swagger |
 | Estado de API y dependencias | http://localhost:5080/health |
-| Worker / Hub SignalR | http://localhost:5081/health · `http://localhost:5081/hubs/bookings` |
+| Realtime / Hub SignalR | http://localhost:5081/health · `http://localhost:5081/hubs/bookings` |
 | RabbitMQ Management | http://localhost:15672 · `guest` / `guest` |
 | Jaeger (trazas) | http://localhost:16686 |
 | pgAdmin (administración de PostgreSQL) | http://localhost:5050 · `admin@example.com` / `admin` |
@@ -32,7 +32,7 @@ Opcional: cargar reservas de ejemplo y consultar logs:
 
 ```bash
 docker compose run --rm seed
-docker compose logs -f api worker
+docker compose logs -f api worker realtime
 ```
 
 Para detener todo conservando los datos:
@@ -52,6 +52,7 @@ src/
   Bookings.Contracts/
   Bookings.Observability/          Instrumentación compartida y propagación W3C
   Bookings.Notifications.Worker/
+  Bookings.Realtime/               Hub SignalR y consumidor de notificaciones procesadas
 web/src/
   app/ components/ features/bookings/ lib/ pages/ test/
 web/e2e/                         Flujo E2E con Playwright
@@ -103,7 +104,13 @@ dotnet run --project src/Bookings.Api --launch-profile http
 dotnet run --project src/Bookings.Notifications.Worker
 ```
 
-**Frontend — terminal 3:**
+**Realtime — terminal 3:**
+
+```bash
+dotnet run --project src/Bookings.Realtime
+```
+
+**Frontend — terminal 4:**
 
 ```bash
 cd web
@@ -121,12 +128,12 @@ de evaluación.
 ### Configuración y API
 
 En los `appsettings.json`: `ConnectionStrings:Bookings` (API),
-`ConnectionStrings:Notifications` (Worker) y `RabbitMq:ConnectionString` (ambos).
+`ConnectionStrings:Notifications` (Worker) y `RabbitMq:ConnectionString` (API, Worker y Realtime).
 Las variables .NET sustituyen `:` por `__`.
 
-El frontal usa `VITE_API_BASE_URL` y `VITE_NOTIFICATIONS_HUB_URL` en
+El frontal usa `VITE_API_BASE_URL` y `VITE_REALTIME_HUB_URL` en
 `web/.env.local` (ver `web/.env.example`); CORS se configura mediante
-`Cors:AllowedOrigins` en API y Worker.
+`Cors:AllowedOrigins` en API y Realtime.
 
 | Método | Endpoint | Resultado |
 | --- | --- | --- |
@@ -150,31 +157,13 @@ Filtros, orden y paginación se conservan en la URL.
 
 ### Actualización en tiempo real (SignalR)
 
-El listado y el detalle se actualizan automáticamente cuando el Worker procesa
-una confirmación o cancelación recibida de RabbitMQ. El flujo es:
-API → reserva + Outbox → RabbitMQ → Worker → SignalR → frontend.
-
-El Worker aloja el Hub en `/hubs/bookings`. Después de persistir la notificación,
-emite `BookingChanged` con `eventId`, `bookingId`, `eventType` y el `payload`
-original (`BookingConfirmedV1` o `BookingCancelledV1`). El frontend identifica
-la reserva afectada e invalida las consultas del listado y del detalle para
-obtener los datos actuales por HTTP, conservando filtros, orden y paginación.
-Las operaciones rechazadas y los eventos que fallan al procesarse no generan
-avisos de éxito. Si el Worker está parado, los eventos esperan en RabbitMQ.
-
-El cliente reintenta la conexión y vuelve a consultar los datos al conectar o
-reconectar para recuperar cambios perdidos durante un corte. El proxy Docker
-permite WebSockets. Para comprobarlo, abre el listado en una pestaña y una reserva
-en otra: al confirmarla o cancelarla, ambas vistas reflejan el estado sin recargar.
-
-La difusión a navegadores conectados no es persistente; el ACK a RabbitMQ se envía
-después de persistir y difundir. Una redelivery puede repetir el aviso sin duplicar
-la notificación guardada. La demo usa una instancia del Worker; para varias réplicas
-haría falta un backplane de SignalR o Azure SignalR Service.
+El listado y el detalle se actualizan automáticamente tras confirmar o cancelar
+una reserva desde otra sesión. El flujo es:
+API → reserva + Outbox → commit → despertar publicador → RabbitMQ → Realtime → SignalR → frontend.
 
 ## Datos de ejemplo
 
-Con la demo Docker arrancada:
+Docker arrancada:
 
 ```bash
 docker compose run --rm seed
@@ -212,22 +201,21 @@ flowchart LR
     MQ --> Worker["Notifications.Worker"]
     Worker -. contratos V1 .-> Contracts
     Worker --> PG
-    Worker -->|SignalR| Web
+    MQ --> Realtime["Bookings.Realtime"]
+    Realtime -->|SignalR| Web
 ```
 
 Domain no depende de infraestructura; Application solo referencia Domain.
 El Worker referencia Contracts y Observability; esta última comparte configuración
 y propagación de trazas con API e Infrastructure.
 
-Unit of Work guarda reserva y Outbox en una transacción. Cada 2 s, el publicador
-lee pendientes con `FOR UPDATE SKIP LOCKED` y los marca tras el publisher confirm.
+Unit of Work guarda reserva y Outbox en una transacción y despierta al publicador
+después del commit. Este lee pendientes con `FOR UPDATE SKIP LOCKED` y los marca
+tras el publisher confirm. Un sondeo de recuperación de 2 s cubre avisos perdidos.
 Reintenta con espera exponencial hasta 60 s; la API puede confirmar con el broker caído.
 
 La entrega es al menos una vez. El Worker deduplica por `EventId` único en
-`notifications.notifications`, difunde el evento por SignalR y envía el ACK.
-Solo una inserción nueva genera el log. La persistencia tiene 3 intentos
-(esperas de 1 y 2 seg), tras los cuales el mensaje va a la DLQ; los mensajes
-inválidos van directamente. Se configura en `RabbitMq` del Worker.
+`notifications.notifications` y envía el ACK después de persistir.
 
 ```mermaid
 sequenceDiagram
@@ -237,24 +225,29 @@ sequenceDiagram
     participant Pub as Publicador Outbox
     participant MQ as RabbitMQ
     participant W as Worker
+    participant RT as Realtime
     UI->>API: POST /api/bookings/{id}/confirm
     API->>API: ConfirmBookingCommand y Booking.Confirm()
     API->>API: Handler: BookingConfirmed a BookingConfirmedV1
     API->>DB: Unit of Work: reserva + Outbox, commit único
+    API-->>Pub: Aviso local tras commit
     API-->>UI: 200 Confirmed
     Pub->>DB: Leer pendientes con bloqueo
     Pub->>MQ: Publicar evento persistente
     par Publicador
         MQ-->>Pub: Publisher confirm
         Pub->>DB: Marcar procesado y commit
-    and Consumidor
+    and Notificaciones
         MQ->>W: BookingConfirmedV1
         W->>DB: Insertar notificación o detectar duplicado
         DB-->>W: Resultado persistido
         W->>W: Log solo si es nueva
-        W-->>UI: SignalR BookingChanged con tipo y payload del evento
-        UI->>API: Refrescar listado y detalle afectados
         W-->>MQ: ACK
+    and Tiempo real
+        MQ->>RT: Copia de BookingConfirmedV1 en su propia cola
+        RT-->>UI: SignalR BookingChanged (aviso mínimo)
+        RT-->>MQ: ACK
+        UI->>API: Refrescar listado y detalle afectados
     end
 ```
 
@@ -268,26 +261,29 @@ La cancelación sigue el mismo flujo con `BookingCancelledV1`.
 | `bookings.notifications` | Cola; `booking.confirmed.v1` y `booking.cancelled.v1` |
 | `bookings.events.dlx` | Exchange direct para rechazos |
 | `bookings.notifications.dlq` | Cola de error; `bookings.notifications.failed` |
+| `bookings.realtime` | Cola durable; `booking.confirmed.v1` y `booking.cancelled.v1` |
+| `bookings.realtime.dlq` | Cola de error de Realtime; `bookings.realtime.failed` |
 
 Exchanges y colas son durables; los mensajes son persistentes.
 La publicación usa mandatory y publisher confirms.
 
 ### Trazas distribuidas
 
-La demo Docker ya envía las trazas de API y Worker a Jaeger. Para desarrollo local:
+La demo Docker ya envía las trazas de API, Worker y Realtime a Jaeger. Para desarrollo local:
 
 ```bash
 docker compose up -d --wait jaeger
 
-# En las terminales de API y Worker, antes de arrancarlos:
+# En las terminales de API, Worker y Realtime, antes de arrancarlos:
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
 ```
 
-Arrancar o reiniciar API y Worker con las variables en ambas terminales.
+Arrancar o reiniciar API, Worker y Realtime con las variables en sus terminales.
 Confirmar una reserva y buscar el servicio `Bookings.Api` en 
 [Jaeger](http://localhost:16686): la traza contiene la petición HTTP,
-la publicación en RabbitMQ y el procesamiento en `Bookings.Notifications.Worker`.
+la publicación en RabbitMQ y los consumos independientes en
+`Bookings.Notifications.Worker` y `Bookings.Realtime`.
 
 ## Tests
 
@@ -306,7 +302,8 @@ dotnet test tests/Bookings.ArchitectureTests
 
 Verifican Domain y Contracts limitados a la BCL; Application solo hacia Domain;
 Observability sin dependencias de negocio; Infrastructure sin API/Worker;
-y Worker solo hacia Contracts/Observability entre nuestros proyectos.
+y Worker y Realtime solo hacia Contracts/Observability entre nuestros proyectos;
+el Worker no depende de ASP.NET Core y Realtime no depende de persistencia.
 
 Si Testcontainers no detecta Docker con Colima:
 
@@ -323,6 +320,10 @@ npx playwright install chromium
 npm run test:e2e
 ```
 Informe con `npm run test:e2e:report` desde `web/`.
+
+El E2E arranca API, Realtime y frontend con el Worker apagado y configura el
+sondeo de recuperación de la API a 120 s. Comprueba que listado y detalle se
+actualizan por el despertar tras commit, sin esperar ese intervalo.
 
 GitHub Actions ejecuta build, tests de backend/frontend y E2E en cada PR y push
 a `main` o `develop`.

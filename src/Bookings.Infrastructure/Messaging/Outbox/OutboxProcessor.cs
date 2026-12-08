@@ -10,6 +10,7 @@ public sealed class OutboxProcessor(
     TimeProvider timeProvider,
     ILogger<OutboxProcessor> logger)
 {
+    public const int BatchSize = 20;
     public async Task<int> ProcessBatchAsync(CancellationToken cancellationToken = default)
     {
         var now = timeProvider.GetUtcNow();
@@ -20,7 +21,7 @@ public sealed class OutboxProcessor(
             WHERE processed_at_utc IS NULL
               AND (next_attempt_at_utc IS NULL OR next_attempt_at_utc <= {now})
             ORDER BY occurred_at_utc, id
-            LIMIT 20
+            LIMIT {BatchSize}
             FOR UPDATE SKIP LOCKED
             """).ToListAsync(cancellationToken);
 

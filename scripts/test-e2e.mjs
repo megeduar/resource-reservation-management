@@ -53,18 +53,18 @@ try {
     const apiPort = await freePort();
     let webPort = await freePort();
     while (webPort === apiPort) webPort = await freePort();
-    let workerPort = await freePort();
-    while (workerPort === apiPort || workerPort === webPort) workerPort = await freePort();
+    let realtimePort = await freePort();
+    while (realtimePort === apiPort || realtimePort === webPort) realtimePort = await freePort();
     const apiUrl = `http://127.0.0.1:${apiPort}`;
     const env = {
         ...process.env,
         E2E_API_URL: apiUrl,
-        E2E_WORKER_URL: `http://127.0.0.1:${workerPort}`,
+        E2E_REALTIME_URL: `http://127.0.0.1:${realtimePort}`,
         E2E_WEB_URL: `http://127.0.0.1:${webPort}`,
         E2E_CONNECTION_STRING: `Host=127.0.0.1;Port=${servicePort('postgres', 5432)};Database=bookings_e2e;Username=bookings;Password=bookings`,
         E2E_RABBITMQ_URL: `amqp://guest:guest@127.0.0.1:${servicePort('rabbitmq', 5672)}/`,
         VITE_API_BASE_URL: `${apiUrl}/api`,
-        VITE_NOTIFICATIONS_HUB_URL: `http://127.0.0.1:${workerPort}/hubs/bookings`,
+        VITE_REALTIME_HUB_URL: `http://127.0.0.1:${realtimePort}/hubs/bookings`,
     };
     await run('npm', ['run', 'build', '--', '--outDir', 'dist-e2e'], { cwd: web, env });
     await run(process.execPath, [

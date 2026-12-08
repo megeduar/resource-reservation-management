@@ -1,10 +1,13 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Bookings.Infrastructure.Messaging.Outbox;
 
-internal sealed class OutboxBackgroundService(IServiceScopeFactory scopeFactory, ILogger<OutboxBackgroundService> logger)
+internal sealed class OutboxBackgroundService(
+    IServiceScopeFactory scopeFactory, OutboxWakeup wakeup,
+    IOptions<OutboxOptions> options, ILogger<OutboxBackgroundService> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -13,8 +16,12 @@ internal sealed class OutboxBackgroundService(IServiceScopeFactory scopeFactory,
         {
             try
             {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<OutboxProcessor>().ProcessBatchAsync(stoppingToken);
+                int count;
+                do
+                {
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    count = await scope.ServiceProvider.GetRequiredService<OutboxProcessor>().ProcessBatchAsync(stoppingToken);
+                } while (count == OutboxProcessor.BatchSize && !stoppingToken.IsCancellationRequested);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -25,7 +32,7 @@ internal sealed class OutboxBackgroundService(IServiceScopeFactory scopeFactory,
                 logger.LogError(exception, "Outbox processing failed; the next poll will retry.");
             }
 
-            try { await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken); }
+            try { await wakeup.WaitAsync(TimeSpan.FromSeconds(options.Value.RecoveryIntervalSeconds), stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
         }
     }

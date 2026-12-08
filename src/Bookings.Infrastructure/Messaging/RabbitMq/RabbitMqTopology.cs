@@ -27,5 +27,19 @@ public static class RabbitMqTopology
             }, cancellationToken: cancellationToken);
         await channel.QueueBindAsync(NotificationsQueue, Exchange, ConfirmedRoutingKey, cancellationToken: cancellationToken);
         await channel.QueueBindAsync(NotificationsQueue, Exchange, CancelledRoutingKey, cancellationToken: cancellationToken);
+
+        // Ambas suscripciones existen antes del primer publish, aunque los consumidores estén apagados.
+        await channel.QueueDeclareAsync(BookingMessaging.RealtimeDeadLetterQueue, durable: true, exclusive: false,
+            autoDelete: false, cancellationToken: cancellationToken);
+        await channel.QueueBindAsync(BookingMessaging.RealtimeDeadLetterQueue, DeadLetterExchange,
+            BookingMessaging.RealtimeDeadLetterRoutingKey, cancellationToken: cancellationToken);
+        await channel.QueueDeclareAsync(BookingMessaging.RealtimeQueue, durable: true, exclusive: false, autoDelete: false,
+            arguments: new Dictionary<string, object?>
+            {
+                ["x-dead-letter-exchange"] = DeadLetterExchange,
+                ["x-dead-letter-routing-key"] = BookingMessaging.RealtimeDeadLetterRoutingKey
+            }, cancellationToken: cancellationToken);
+        await channel.QueueBindAsync(BookingMessaging.RealtimeQueue, Exchange, ConfirmedRoutingKey, cancellationToken: cancellationToken);
+        await channel.QueueBindAsync(BookingMessaging.RealtimeQueue, Exchange, CancelledRoutingKey, cancellationToken: cancellationToken);
     }
 }

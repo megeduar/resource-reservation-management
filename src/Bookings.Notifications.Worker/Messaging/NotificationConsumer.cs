@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using Bookings.Contracts;
 using Bookings.Notifications.Worker.Persistence;
-using Bookings.Notifications.Worker.Realtime;
 using Bookings.Observability;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client.Events;
@@ -13,7 +12,6 @@ namespace Bookings.Notifications.Worker.Messaging;
 internal sealed class NotificationConsumer(
     IServiceScopeFactory scopes,
     IOptions<NotificationConsumerOptions> options,
-    BookingUpdates updates,
     TimeProvider clock,
     ILogger<NotificationConsumer> logger) : BackgroundService
 {
@@ -164,9 +162,6 @@ internal sealed class NotificationConsumer(
 
         if (persisted)
         {
-            // Difundir también en una redelivery: la persistencia deduplicada puede haber
-            // terminado antes de un fallo de difusión o de ACK. Invalidar la UI es idempotente.
-            await updates.PublishAsync(notification);
             await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken);
         }
         else

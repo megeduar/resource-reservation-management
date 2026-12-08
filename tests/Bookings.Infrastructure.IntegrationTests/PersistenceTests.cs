@@ -210,6 +210,10 @@ public sealed class PersistenceTests(InfrastructureFixture fixture) : IAsyncLife
         {
             var message = await channel.BasicGetAsync(RabbitMqTopology.NotificationsQueue, autoAck: true);
             Assert.NotNull(message);
+            var realtimeCopy = await channel.BasicGetAsync(BookingMessaging.RealtimeQueue, autoAck: true);
+            Assert.NotNull(realtimeCopy);
+            Assert.Equal(message.BasicProperties.MessageId, realtimeCopy.BasicProperties.MessageId);
+            Assert.Equal(message.Body.ToArray(), realtimeCopy.Body.ToArray());
             using var json = JsonDocument.Parse(message.Body);
             var payload = json.RootElement;
             Assert.Equal("test-correlation", message.BasicProperties.CorrelationId);

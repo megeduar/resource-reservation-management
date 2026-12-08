@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Bookings.Notifications.Worker/Bookings.Notifications.Worker.csproj" />
     <ProjectReference Include="../../src/Bookings.Api/Bookings.Api.csproj" />
+    <ProjectReference Include="../../src/Bookings.Realtime/Bookings.Realtime.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

@@ -58,6 +58,8 @@ public sealed class ApiFixture : IAsyncLifetime
         await using var channel = await connection.CreateChannelAsync();
         await RabbitMqTopology.DeclareAsync(channel);
         await channel.QueuePurgeAsync(RabbitMqTopology.NotificationsQueue);
+        await channel.QueuePurgeAsync(BookingMessaging.RealtimeQueue);
+        await channel.QueuePurgeAsync(BookingMessaging.RealtimeDeadLetterQueue);
     }
 
     public Task StopRabbitAsync() => _rabbit.StopAsync();
