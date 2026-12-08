@@ -52,7 +52,7 @@ src/
   Bookings.Contracts/
   Bookings.Observability/          Instrumentación compartida y propagación W3C
   Bookings.Notifications.Worker/
-  Bookings.Realtime/               Hub SignalR y consumidor de notificaciones procesadas
+  Bookings.Realtime/               Hub SignalR y consumidor de eventos de reservas
 web/src/
   app/ components/ features/bookings/ lib/ pages/ test/
 web/e2e/                         Flujo E2E con Playwright
@@ -187,6 +187,12 @@ Buscar `Sala Demo` en la UI: confirmar la solapada devuelve 409 y conserva Pendi
 la adyacente puede confirmarse. El Worker registra la primera notificación.
 
 ## Arquitectura y eventos
+
+El porqué de las decisiones principales está en los ADR:
+[validación](docs/adr/001-validation.md), [MediatR](docs/adr/002-mediator.md),
+[concurrencia](docs/adr/003-booking-concurrency.md),
+[Outbox y eventos](docs/adr/004-outbox-publication.md) y
+[tabla genérica](docs/adr/005-generic-table.md).
 
 ```mermaid
 flowchart LR
