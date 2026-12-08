@@ -327,3 +327,13 @@ actualizan por el despertar tras commit, sin esperar ese intervalo.
 
 GitHub Actions ejecuta build, tests de backend/frontend y E2E en cada PR y push
 a `main` o `develop`.
+
+Los informes descargables de los tests se conservan **1 día** por defecto.
+Para cambiarlo sin editar el workflow, crear la variable de repositorio
+`CI_ARTIFACT_RETENTION_DAYS` en **Settings → Secrets and variables → Actions →
+Variables**, con un número entero de días (por ejemplo, `3`). También se puede
+configurar con GitHub CLI en el repositorio que se vaya a evaluar:
+
+```bash
+gh variable set CI_ARTIFACT_RETENTION_DAYS --body "3"
+```
