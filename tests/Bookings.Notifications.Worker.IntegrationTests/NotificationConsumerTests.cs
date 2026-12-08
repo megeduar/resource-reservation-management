@@ -24,12 +24,16 @@ public sealed class NotificationConsumerTests(NotificationsFixture fixture) : IA
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Confirmed_and_cancelled_events_are_persisted_and_logged_once_even_when_delivered_twice(bool cancelled)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 7)]
+    [InlineData(true, 7)]
+    public async Task Confirmed_and_cancelled_events_are_persisted_and_logged_once_even_when_delivered_twice(
+        bool cancelled, int subMicrosecondTicks)
     {
         await using var worker = await fixture.StartWorkerAsync();
-        var confirmed = ConfirmedEvent();
+        var storedOccurrence = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero).AddTicks(1_234_560);
+        var confirmed = ConfirmedEvent() with { OccurredAtUtc = storedOccurrence.AddTicks(subMicrosecondTicks) };
         var eventType = cancelled ? nameof(BookingCancelledV1) : nameof(BookingConfirmedV1);
         for (var delivery = 0; delivery < 2; delivery++)
         {
@@ -48,11 +52,14 @@ public sealed class NotificationConsumerTests(NotificationsFixture fixture) : IA
         Assert.Equal(eventType, row.EventType);
         Assert.Equal(confirmed.CustomerEmail, row.CustomerEmail);
         Assert.Equal(confirmed.CorrelationId, row.CorrelationId);
-        Assert.Equal(confirmed.OccurredAtUtc, row.OccurredAtUtc);
+        // PostgreSQL timestamps retain microseconds; the JSON payload keeps the original ticks.
+        Assert.Equal(storedOccurrence, row.OccurredAtUtc);
         Assert.Equal(TimeSpan.Zero, row.OccurredAtUtc.Offset);
         Assert.True(row.ProcessedAtUtc >= row.OccurredAtUtc);
+        using var payload = JsonDocument.Parse(row.Payload);
+        Assert.Equal(confirmed.OccurredAtUtc, payload.RootElement.GetProperty("occurredAtUtc").GetDateTimeOffset());
         if (cancelled)
-            Assert.Equal("Customer request", JsonDocument.Parse(row.Payload).RootElement.GetProperty("reason").GetString());
+            Assert.Equal("Customer request", payload.RootElement.GetProperty("reason").GetString());
         var log = Assert.Single(worker.Logs.Notifications);
         Assert.Equal(row.EventId, log["EventId"]);
         Assert.Equal(row.BookingId, log["BookingId"]);
